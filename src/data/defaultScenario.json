@@ -1,0 +1,479 @@
+{
+  "version": 1,
+  "locale": "kk-KZ",
+  "campus": {
+    "width_m": 150,
+    "height_m": 120,
+    "gridStep_m": 2,
+    "ueHeight_m": 1.5,
+    "dotHeight_m": 2.8,
+    "corridorWidth_m": 4,
+    "partitionFractions": [
+      0.2,
+      0.4,
+      0.6,
+      0.8
+    ],
+    "buildings": [
+      {
+        "id": 1,
+        "color": "#535B68",
+        "x": 85,
+        "y": 20,
+        "w": 25,
+        "h": 40,
+        "floors": 2,
+        "basement": false,
+        "heightFloor_m": 3.5,
+        "share": 0.1
+      },
+      {
+        "id": 2,
+        "color": "#347DCE",
+        "x": 65,
+        "y": 25,
+        "w": 20,
+        "h": 60,
+        "floors": 8,
+        "basement": true,
+        "heightFloor_m": 3.5,
+        "share": 0.35
+      },
+      {
+        "id": 3,
+        "color": "#339D68",
+        "x": 10,
+        "y": 20,
+        "w": 45,
+        "h": 20,
+        "floors": 2,
+        "basement": true,
+        "heightFloor_m": 3.5,
+        "share": 0.1
+      },
+      {
+        "id": 4,
+        "color": "#CF5656",
+        "x": 10,
+        "y": 40,
+        "w": 20,
+        "h": 35,
+        "floors": 3,
+        "basement": true,
+        "heightFloor_m": 3.5,
+        "share": 0.1
+      },
+      {
+        "id": 5,
+        "color": "#DE923B",
+        "x": 10,
+        "y": 85,
+        "w": 50,
+        "h": 22,
+        "floors": 7,
+        "basement": true,
+        "heightFloor_m": 3.5,
+        "share": 0.3,
+        "basementRect": {
+          "x": 10,
+          "y": 85,
+          "w": 65,
+          "h": 24
+        }
+      }
+    ]
+  },
+  "load": {
+    "people": 4000,
+    "activeFraction": 0.3,
+    "targetMbps": 5,
+    "reserve": 0.2,
+    "lteFraction": 0.2,
+    "outdoorShare": 0.05
+  },
+  "radio": {
+    "minDistance_m": 1,
+    "systemLoss_dB": 2,
+    "ueGain_dBi": 0,
+    "ueNoiseFigure_dB": 10,
+    "bsNoiseFigure_dB": 5,
+    "ueUlPower_dBm": 23,
+    "beamwidthAz_deg": 65,
+    "beamwidthEl_deg": 65,
+    "maxAttenuation_dB": 30,
+    "wallLoss_dB": {
+      "LTE": {
+        "exterior": 12,
+        "interior": 5,
+        "slab": 15,
+        "basement": 25
+      },
+      "NR": {
+        "exterior": 18,
+        "interior": 8,
+        "slab": 18,
+        "basement": 35
+      }
+    }
+  },
+  "thresholds": {
+    "rsrp_dBm": -100,
+    "sinr_dB": 5,
+    "ulSnr_dB": 5,
+    "outdoorCoverage": 0.99,
+    "indoorCoverage": 0.95
+  },
+  "profiles": {
+    "LTE-out": {
+      "model": "Ericsson Radio 4464 + Kathrein 80010682",
+      "tech": "LTE",
+      "kind": "outdoor",
+      "fDL_MHz": 1850,
+      "fUL_MHz": 1755,
+      "bandwidth_MHz": 20,
+      "scs_Hz": 15000,
+      "kDL": 1,
+      "eta": 2,
+      "nominalPower_W": 80,
+      "referenceEirp_dBm": 30,
+      "rxGain_dBi": 16.5,
+      "verifiedStatus": "family-verified-model-rf-assumed"
+    },
+    "NR-out": {
+      "model": "Ericsson AIR 3267",
+      "tech": "NR",
+      "kind": "outdoor",
+      "fDL_MHz": 3650,
+      "fUL_MHz": 3650,
+      "bandwidth_MHz": 100,
+      "scs_Hz": 30000,
+      "kDL": 0.75,
+      "eta": 4,
+      "nominalPower_W": 80,
+      "referenceEirp_dBm": 34,
+      "rxGain_dBi": 20,
+      "verifiedStatus": "family-verified-model-rf-assumed"
+    },
+    "LTE-in": {
+      "model": "Ericsson Radio Dot 4442 (B3 candidate)",
+      "tech": "LTE",
+      "kind": "indoor",
+      "fDL_MHz": 1850,
+      "fUL_MHz": 1755,
+      "bandwidth_MHz": 20,
+      "scs_Hz": 15000,
+      "kDL": 1,
+      "eta": 2,
+      "nominalPower_W": 0.1,
+      "referenceEirp_dBm": -11,
+      "rxGain_dBi": 3,
+      "verifiedStatus": "candidate-sku"
+    },
+    "NR-in": {
+      "model": "Ericsson Radio Dot 4479 (B78L candidate)",
+      "tech": "NR",
+      "kind": "indoor",
+      "fDL_MHz": 3650,
+      "fUL_MHz": 3650,
+      "bandwidth_MHz": 100,
+      "scs_Hz": 30000,
+      "kDL": 0.75,
+      "eta": 3,
+      "nominalPower_W": 1,
+      "referenceEirp_dBm": 0,
+      "rxGain_dBi": 5,
+      "verifiedStatus": "candidate-sku"
+    }
+  },
+  "sites": [
+    {
+      "id": "BS-1",
+      "x": 5,
+      "y": 10,
+      "z": 15,
+      "azimuth_deg": 54.5,
+      "tilt_deg": 9
+    },
+    {
+      "id": "BS-2",
+      "x": 140,
+      "y": 110,
+      "z": 15,
+      "azimuth_deg": 232.4,
+      "tilt_deg": 9
+    },
+    {
+      "id": "BS-3",
+      "x": 75,
+      "y": 5,
+      "z": 15,
+      "azimuth_deg": 0,
+      "tilt_deg": 9
+    }
+  ],
+  "floorCounts": {
+    "initial": {
+      "1": {
+        "1": [
+          2,
+          2
+        ],
+        "2": [
+          2,
+          1
+        ]
+      },
+      "2": {
+        "0": [
+          1,
+          1
+        ],
+        "1": [
+          2,
+          1
+        ],
+        "2": [
+          2,
+          1
+        ],
+        "3": [
+          2,
+          1
+        ],
+        "4": [
+          2,
+          1
+        ],
+        "5": [
+          1,
+          1
+        ],
+        "6": [
+          1,
+          1
+        ],
+        "7": [
+          1,
+          1
+        ],
+        "8": [
+          1,
+          1
+        ]
+      },
+      "3": {
+        "0": [
+          1,
+          1
+        ],
+        "1": [
+          2,
+          1
+        ],
+        "2": [
+          1,
+          1
+        ]
+      },
+      "4": {
+        "0": [
+          1,
+          1
+        ],
+        "1": [
+          1,
+          1
+        ],
+        "2": [
+          1,
+          1
+        ],
+        "3": [
+          1,
+          1
+        ]
+      },
+      "5": {
+        "0": [
+          1,
+          1
+        ],
+        "1": [
+          2,
+          1
+        ],
+        "2": [
+          2,
+          1
+        ],
+        "3": [
+          2,
+          1
+        ],
+        "4": [
+          1,
+          1
+        ],
+        "5": [
+          1,
+          1
+        ],
+        "6": [
+          1,
+          1
+        ],
+        "7": [
+          1,
+          1
+        ]
+      }
+    },
+    "expanded": {
+      "1": {
+        "1": [
+          2,
+          2
+        ],
+        "2": [
+          2,
+          2
+        ]
+      },
+      "2": {
+        "0": [
+          2,
+          1
+        ],
+        "1": [
+          2,
+          1
+        ],
+        "2": [
+          2,
+          1
+        ],
+        "3": [
+          2,
+          1
+        ],
+        "4": [
+          2,
+          1
+        ],
+        "5": [
+          2,
+          1
+        ],
+        "6": [
+          2,
+          1
+        ],
+        "7": [
+          2,
+          1
+        ],
+        "8": [
+          2,
+          1
+        ]
+      },
+      "3": {
+        "0": [
+          2,
+          1
+        ],
+        "1": [
+          2,
+          1
+        ],
+        "2": [
+          2,
+          1
+        ]
+      },
+      "4": {
+        "0": [
+          1,
+          1
+        ],
+        "1": [
+          1,
+          1
+        ],
+        "2": [
+          1,
+          1
+        ],
+        "3": [
+          1,
+          1
+        ]
+      },
+      "5": {
+        "0": [
+          2,
+          2
+        ],
+        "1": [
+          2,
+          1
+        ],
+        "2": [
+          2,
+          1
+        ],
+        "3": [
+          2,
+          1
+        ],
+        "4": [
+          2,
+          1
+        ],
+        "5": [
+          2,
+          1
+        ],
+        "6": [
+          2,
+          1
+        ],
+        "7": [
+          2,
+          1
+        ]
+      }
+    }
+  },
+  "scenarios": {
+    "initial": {
+      "siteIds": [
+        "BS-1",
+        "BS-2"
+      ],
+      "floorCounts": "initial",
+      "q": 1,
+      "beta": 1
+    },
+    "expanded": {
+      "siteIds": [
+        "BS-1",
+        "BS-2"
+      ],
+      "floorCounts": "expanded",
+      "q": 1,
+      "beta": 1
+    },
+    "optimizedCandidate": {
+      "siteIds": [
+        "BS-1",
+        "BS-2",
+        "BS-3"
+      ],
+      "floorCounts": "expanded",
+      "q": 0.1,
+      "beta": 1
+    }
+  },
+  "defaultScenario": "initial"
+}
