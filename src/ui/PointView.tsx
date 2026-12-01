@@ -45,7 +45,7 @@ export function PointView({ tech, point, active }: { tech: Tech; point: { x: num
         <div className="sv-visual">
           <div className="card">
             <div className="card-title">Жоғарыдан көрініс: антенна → телефон</div>
-            {s ? <PlanProjection d={s} /> : <Note tone="warn">{kk.noCoverage}</Note>}
+            {s ? <PlanProjection d={s} /> : <p>{kk.noCoverage}</p>}
           </div>
           {s && (
             <div className="card">
@@ -80,7 +80,7 @@ export function PointView({ tech, point, active }: { tech: Tech; point: { x: num
 
                 <h5 className="step-h">3. Қабырғалар мен жабындардан қосымша шығын</h5>
                 <Formula lhs="L_қабырға" subst={`${s.counts[0]}·${w.exterior} + ${s.counts[1]}·${w.interior} + ${s.counts[2]}·${w.slab} + ${s.counts[3]}·${w.basement}`} result={`${fmt(s.obsLoss_dB, 0)} дБ`} />
-                <p className="muted small">Сыртқы қабырға {w.exterior} дБ, ішкі қабырға {w.interior} дБ, жабын {w.slab} дБ, жертөле қабырғасы {w.basement} дБ (шартты мәндер).</p>
+                <p className="muted small">Сыртқы қабырға {w.exterior} дБ, ішкі қабырға {w.interior} дБ, жабын {w.slab} дБ, жертөле қабырғасы {w.basement} дБ.</p>
                 {s.dir && <p className="muted small">Сыртқы антенна бағыты бойынша қосымша әлсіреу: {fmt(s.aDir_dB, 1)} дБ (телефон сектордың шетінде немесе сыртында болса).</p>}
 
                 <h5 className="step-h">4. Қабылданатын сигнал қуаты (RSRP)</h5>

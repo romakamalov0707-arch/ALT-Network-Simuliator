@@ -271,7 +271,6 @@ function KpiBar({ hidden }: { hidden: boolean }) {
       </div>
       <div className="kpi-side">
         {busy ? <span className="recalc">{kk.recalculating}</span> : null}
-        <button className="link-btn" onClick={() => setUi({ drawer: 'about' })}>Модельдің шектеулері →</button>
       </div>
     </div>
   );

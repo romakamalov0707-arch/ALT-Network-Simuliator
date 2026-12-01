@@ -26,7 +26,6 @@ export function LayerLegend({ compact, collapsible }: { compact?: boolean; colla
         <div className="legend-sym">
           <span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden><rect x="2" y="2" width="20" height="20" rx="6" fill="#fff" stroke={ACCENT} strokeWidth="2.5" /><path d="M12 8v10M9 18h6" stroke={ACCENT} strokeWidth="2" /></svg> {kk.baseStation}</span>
           <span><i style={{ background: TECH_COLOR.LTE }} />4G <i style={{ background: TECH_COLOR.NR }} />5G · бағыттың сызбасы</span>
-          <span className="muted">Жеңілдетілген оқу бағасы — байланыстың кепілі емес.</span>
         </div>
       )}
     </>

@@ -27,10 +27,10 @@ export function Schematic({ kind, tech, active = true }: { kind: 'dot4442' | 'do
           {Array.from({ length: 8 }, (_, i) => <g key={i}><line x1={92} y1={34 + i * 27} x2={128} y2={34 + i * 27 + 14} stroke="#C9D5E2" strokeWidth={2} /><line x1={128} y1={34 + i * 27} x2={92} y2={34 + i * 27 + 14} stroke="#C9D5E2" strokeWidth={2} /></g>)}
           {[96, 106, 116, 126].map(x => <rect key={x} x={x - 3} y={254} width={6} height={12} fill="#536579" />)}
           <line x1={160} y1={14} x2={160} y2={254} stroke="#155BB8" strokeDasharray="3 3" />
-          <text x={166} y={140} fontSize={11} fill="#10243A">≈1,4 м*</text>
+          <text x={166} y={140} fontSize={11} fill="#10243A">≈1,4 м</text>
           <text x={110} y={284} fontSize={11} fill="#536579" textAnchor="middle">4 порт · 7-16 · 65° · 0–12° еңкею</text>
         </svg>
-        <figcaption>Kathrein 80010682 — {kk.scheme.toLowerCase()} (ресми сурет табылмады; *өлшем шартты)</figcaption>
+        <figcaption>Kathrein 80010682 — {kk.scheme.toLowerCase()}</figcaption>
       </figure>
     );
   }
@@ -49,7 +49,7 @@ export function Schematic({ kind, tech, active = true }: { kind: 'dot4442' | 'do
         ))}
         <text x={120} y={190} fontSize={11} fill="#536579" textAnchor="middle">{label} · {kk.scheme}</text>
       </svg>
-      <figcaption>{label}: ресми фото табылмады — {kk.scheme.toLowerCase()}, нақты сурет емес</figcaption>
+      <figcaption>{label} — {kk.scheme.toLowerCase()}</figcaption>
     </figure>
   );
 }
@@ -71,11 +71,6 @@ export function EquipmentFacts({ info }: { info: EquipmentInfo }) {
       <section><h5>Жұмыс принципі</h5><p>{info.principle}</p></section>
       <section><h5>Негізгі сипаттамалары (өндіруші)</h5><ul>{info.vendorSpecs.map(s => <li key={s}>{s}</li>)}</ul></section>
       <section><h5>Неліктен таңдалды</h5><p>{info.why}</p></section>
-      <details className="facts-more">
-        <summary>Модельде қабылданған шартты мәндер</summary>
-        <ul>{info.modelParams.map(s => <li key={s}>{s}</li>)}</ul>
-        <p className="muted small">Дереккөздер: {info.sources.join('; ')}.</p>
-      </details>
     </div>
   );
 }

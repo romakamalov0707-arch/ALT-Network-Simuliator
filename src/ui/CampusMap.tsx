@@ -164,7 +164,7 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
                   e.stopPropagation();
                   if (ui.editMode) { (e.target as Element).setPointerCapture?.(e.pointerId); setDrag({ siteId: s.id, x: s.x, y: s.y }); }
                 }}
-                onPointerMove={e => { if (drag) onBgMove(e); else showTip(e, [`${s.id} · ${kk.baseStation}`, `${on.join(' + ') || kk.disabled} · ${kk.azimuth} ${fmt(s.azimuth_deg, 1)}° · ${kk.tilt.toLowerCase()} ${fmt(s.tilt_deg, 1)}°`]); }}
+                onPointerMove={e => { if (drag) onBgMove(e); else showTip(e, [`${s.id} · ${kk.baseStation}`, `${on.join(' + ') || kk.disabled} · ${kk.azimuth} ${fmt(s.azimuth_deg, 1)}°`]); }}
                 onPointerUp={() => { if (drag) onBgUp(); }}
                 onPointerLeave={() => !drag && setTip(null)}
                 onClick={e => { e.stopPropagation(); if (!ui.editMode) onOpenStation(s.id); }} onKeyDown={e => onKey(e, () => onOpenStation(s.id))}>
@@ -181,7 +181,6 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
           );
         })}
       </svg>
-      <div className="north" aria-hidden><span>▲</span>{kk.north}</div>
       <div className="scalebar" aria-label={`${kk.scale}: ${scaleBar.m} м`}>
         <div className="scalebar-line" style={{ width: scaleBar.px }} />
         <span>{scaleBar.m} м</span>

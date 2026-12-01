@@ -63,7 +63,6 @@ export function DotView({ cellId, block, floor, active }: { cellId: string; bloc
               <span className="chip-static" style={{ background: TECH_COLOR[cell.tech] }}>{techLabel(cell.tech)}</span>
               <h3>{info.name}</h3>
               <p>{info.purpose}</p>
-              {info.unverified && <Note tone="warn">{kk.hardwareUnverified}</Note>}
             </div>
           </div>
           <div className="card">
@@ -89,13 +88,12 @@ export function DotView({ cellId, block, floor, active }: { cellId: string; bloc
               );
             })}
           </svg>
-          <div className="muted small">Түсті аймақ — RSRP түсімен көрсетілген қызмет аймағы ({fmt(zone?.area ?? 0, 0)} м²). Қуатты немесе орынды өзгерткенде қайта есептеледі. {kk.schematicPlan}.</div>
+          <div className="muted small">Түсті аймақ — RSRP түсімен көрсетілген қызмет аймағы ({fmt(zone?.area ?? 0, 0)} м²). Қуатты немесе орынды өзгерткенде қайта есептеледі.</div>
         </section>
 
         <aside className="side dv-side">
           <Toggle checked={cell.enabled} onChange={v => set({ enabled: v })} label={`${techLabel(cell.tech)}: ${cell.enabled ? kk.enabled : kk.disabled}`} />
           <div className="stats2">
-            <Stat label={<>EIRP_RS <Hint term="eirp" /></>} value={eirp === null ? kk.disabled : `${fmt(eirp, 1)} дБм`} />
             <Stat label="Ұяшық сыйымдылығы" value={`≈ ${mbps(cap, 0)}`} />
           </div>
           <NumberField label={`${kk.txPower} (RF)`} unit="Вт" value={cell.power_W} min={0} max={info.maxPower_W} step={info.maxPower_W / 100} digits={3}
@@ -114,7 +112,7 @@ export function DotView({ cellId, block, floor, active }: { cellId: string; bloc
   );
 }
 
-/** Телефон ↔ Radio Dot ↔ IRU: шартты анимация (есептеуге әсер етпейді). */
+/** Телефон ↔ Radio Dot ↔ IRU анимациясы (есептеуге әсер етпейді). */
 function LinkDemo({ tech, on }: { tech: 'LTE' | 'NR'; on: boolean }) {
   const c = TECH_COLOR[tech];
   return (

@@ -13,7 +13,6 @@ export function FormulaPanel() {
   const [walls, setWalls] = useState(17);
   return (
     <div className="panel-body">
-      <Note>Бұл калькуляторлар формулаларды түсіндіруге арналған. «Ағымдағы мәндер» түймесі жобадағы нақты параметрлерді қояды. Нәтижелер келесі қадамға беріледі: қашықтық → FSPL → қабырғалар → RSRP.</Note>
       <Segmented label={kk.technology} value={t} onChange={setT} options={[{ value: 'LTE', label: '4G (1850 МГц)' }, { value: 'NR', label: '5G (3650 МГц)' }]} />
       <Accordion title="1. Антенна мен пайдаланушы арасындағы қашықтық" open><DistanceCalc onResult={setD} /></Accordion>
       <Accordion title="2. Еркін кеңістіктегі әлсіреу (FSPL)"><FsplCalc t={t} d={d} setD={setD} /></Accordion>
@@ -79,7 +78,7 @@ function WallsCalc({ t, onResult }: { t: Tech; onResult: (v: number) => void }) 
         <NumberField key={nm} label={`${nm} — ${losses[i]} дБ`} value={n[i]} min={0} max={10} step={1} digits={0} onChange={v => setN(n.map((x, j) => (j === i ? Math.round(v) : x)))} />
       ))}
       <Formula lhs="L_қабырға" expr="Σ (саны × шығын)" subst={n.map((k, i) => `${k}·${losses[i]}`).join(' + ')} result={`${fmt(total, 0)} дБ`} />
-      <p className="muted small">Шығындар — шартты мәндер (өлшеу емес). 5G-де олар үлкенірек, өйткені жоғары жиілік кедергілерден нашар өтеді.</p>
+      <p className="muted small">5G-де олар үлкенірек, өйткені жоғары жиілік кедергілерден нашар өтеді.</p>
       <button className="btn sm" onClick={() => onResult(total)}>Келесі қадамға беру →</button>
     </div>
   );
@@ -105,7 +104,7 @@ function RsrpCalc({ t, d, walls }: { t: Tech; d: number; walls: number }) {
       <Formula lhs="RSRP" expr="EIRP − FSPL − L_қабырға − L_жүйе"
         subst={eirp === null ? undefined : `${fmt(eirp, 2)} − ${fmt(L, 2)} − ${fmt(walls, 0)} − ${fmt(ls, 0)}`} result={rsrp === null ? kk.noCoverage : `${fmt(rsrp, 2)} дБм`} />
       {rsrp !== null && <div className="bar-level" style={{ background: rsrpColor(rsrp) }}>{fmt(rsrp, 1)} дБм · {rsrp >= th ? 'жеткілікті' : 'әлсіз'} (табалдырық {fmt(th, 0)} дБм)</div>}
-      <p className="muted small">Қашықтық {fmt(d, 1)} м және қабырға шығыны {fmt(walls, 0)} дБ алдыңғы қадамдардан алынды. EIRP — бір анықтамалық ресурстың шартты қуаты (толық RF-қуаттан аз). Сыртқы антеннаның бағыты мұнда ескерілмеген (негізгі бағыт).</p>
+      <p className="muted small">Қашықтық {fmt(d, 1)} м және қабырға шығыны {fmt(walls, 0)} дБ алдыңғы қадамдардан алынды.</p>
     </div>
   );
 }

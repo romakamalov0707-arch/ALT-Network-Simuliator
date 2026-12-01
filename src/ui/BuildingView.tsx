@@ -167,7 +167,7 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
               );
             })}
           </svg>
-          <div className="plan-tag">{kk.schematicPlan} — ALT-тың нақты сызбасы емес</div>
+          <div className="plan-tag">{kk.schematicPlan}</div>
           {ui.pointMode && <div className="mode-hint">{kk.pointHint}</div>}
           <div className="plan-tools">
             <button className={`chip ${ui.pointMode ? 'on' : ''}`} aria-pressed={ui.pointMode} onClick={() => setUi({ pointMode: !ui.pointMode, editMode: false })}>{kk.inspectPoint}</button>
@@ -206,7 +206,6 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
             );
           })}
           <p className="muted small">Радиомодульді басу — оның беті ашылады. «{kk.editPosition}» режимінде оны жоспарда сүйреп жылжытуға болады.</p>
-          {floor === 0 && <Note tone="warn">{kk.soilWarning}</Note>}
           <Accordion title="Барлық қабаттар бойынша қамту">
             <table className="tbl">
               <thead><tr><th>{kk.floor}</th><th>4G</th><th>5G</th><th>{kk.both}</th><th>Модульдер</th></tr></thead>

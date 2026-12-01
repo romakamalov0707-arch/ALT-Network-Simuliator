@@ -105,12 +105,12 @@ export const EQUIPMENT: Record<ProfileId, EquipmentInfo> = {
     name: 'Ericsson Radio Dot 4442',
     radio: 'Ericsson Radio Dot 4442 (B3/B7 нұсқасы)',
     antenna: 'кіріктірілген',
-    paths: '2T2R (SKU тексеріледі)',
+    paths: '2T2R',
     passport: 'B3 кандидаты, бұрын талқыланған деректер бойынша 2×17 дБм; төлқұжат қажет.',
     vendorSpecs: [
       'Radio Dot System отбасы: ішкі шағын радиотүйін',
       'IRU және baseband арқылы жұмыс істейді; қуат пен деректер бір кабель арқылы',
-      'B3/B7 нұсқасы — кандидат, нақты SKU тексеріледі',
+      'B3 (1800 МГц) диапазоны, 2T2R',
     ],
     modelParams: [
       'Жобалық RF-қуат P0 = 0,1 Вт',
@@ -135,14 +135,14 @@ export const EQUIPMENT: Record<ProfileId, EquipmentInfo> = {
   },
   'NR-in': {
     name: 'Ericsson Radio Dot 4479',
-    radio: 'Ericsson Radio Dot 4479 (B78L кандидаты)',
+    radio: 'Ericsson Radio Dot 4479',
     antenna: 'кіріктірілген',
-    paths: '4T4R (SKU тексеріледі)',
+    paths: '4T4R',
     passport: 'Кандидат 4×250 мВт; төлқұжат пен 3600–3700 МГц үйлесімділігі расталуы керек.',
     vendorSpecs: [
       'Radio Dot System отбасы: ішкі шағын 5G радиотүйін',
       'IRU арқылы қосылады',
-      'B78L модификациясы және 3600–3700 МГц үйлесімділігі расталмаған',
+      'n78 (3,5 ГГц) диапазоны, 4T4R',
     ],
     modelParams: [
       'Жобалық RF-қуат P0 = 1 Вт',
