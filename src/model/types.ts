@@ -168,10 +168,17 @@ export interface TechPointResults {
   rsrp: Float64Array; // NaN = қамту жоқ (белсенді сота жоқ)
   sinr: Float64Array;
   ulSnr: Float64Array;
-  serving: Int32Array; // -1 = жоқ
+  serving: Int32Array; // -1 = жоқ (ең күшті RSRP ұяшығы)
   pass: Uint8Array;
   ulPass: Uint8Array;
+  /** Теңестірілген бөлудегі негізгі ұяшық (-1 = бекітілмеген). */
+  assigned?: Int32Array;
+  /** Нүкте сұранысының қызмет көрсетілген үлесі [0..1]; қамту жоқ → 0. */
+  servedFrac?: Float64Array;
 }
+
+/** Әр нүкте үшін сапа талаптарынан өтетін ұяшықтар (RSRP бойынша кему ретімен), CSR пішімі. */
+export interface Candidates { off: Int32Array; cell: Int32Array }
 
 export interface CoverageTriple { LTE: number | null; NR: number | null; any: number | null }
 
@@ -211,11 +218,55 @@ export interface FloorCapacity {
 export interface CellLoad {
   cellId: string;
   tech: Tech;
+  zoneId: number;
+  floor: number;
+  outdoor: boolean;
+  users: number;             // осы ұяшыққа бекітілген пайдаланушылар (бөлшек)
+  demand_Mbps: number;       // бекітілген сұраныс v жылдамдығымен (қорсыз)
+  served_Mbps: number;       // нақты қызмет көрсетілген (≤ сыйымдылық)
+  capacity_Mbps: number;     // C·β (өшірулі немесе 0 Вт → 0)
+  loadPercent: number | null;      // demand / C
+  planLoadPercent: number | null;  // demand·(1+r) / C
+  perUser_Mbps: number | null;
+  overloaded: boolean;
+}
+
+export type AssignMode = 'maxRsrp' | 'balanced';
+
+export interface AssignFloor {
+  zoneId: number;
+  floor: number | null;
+  tech: Tech;
+  users: number;
+  demand_Mbps: number;       // v бойынша
+  uncovered_Mbps: number;    // қамту жоқ
+  served_Mbps: number;
+  unserved_Mbps: number;     // қамту бар, бірақ сыйымдылық жетпеді
+  planShortfall_Mbps: number; // (1+r) қорымен жоспарлағанда жетіспейтін
+}
+
+export interface AssignTech {
   users: number;
   demand_Mbps: number;
+  plan_Mbps: number;
+  uncovered_Mbps: number;
+  uncoveredUsers: number;
+  served_Mbps: number;
+  unserved_Mbps: number;
+  unservedUsers: number;
+  planShortfall_Mbps: number;
   capacity_Mbps: number;
-  loadPercent: number | null;
-  perUser_Mbps: number | null;
+  nominal_Mbps: number;
+  overloadedCells: number;
+}
+
+export interface AssignmentResult {
+  mode: AssignMode;
+  byTech: Record<Tech, AssignTech>;
+  cells: CellLoad[];
+  floors: AssignFloor[];
+  problemFloors: number;   // кемінде бір технологиясы бар қабаттар/аймақтар
+  problemPairs: number;    // «қабат — технология» жұптары
 }
 
 export interface CapacityResults {
@@ -235,9 +286,12 @@ export interface CapacityResults {
   }>;
   zones: FloorCapacity[];
   floors: FloorCapacity[];
-  deficits: FloorCapacity[];
-  cellLoads: CellLoad[];
-  uncovered: Record<Tech, { users: number; demand_Mbps: number }>;
+  /** Жоспарлау әдісі (ТЗ 7.2): әр қабат тек өз ұяшықтарымен. */
+  planningDeficits: FloorCapacity[];
+  /** Нақты бөлу (жүктемені теңестіру) бойынша тапшылығы бар «қабат—технология» жұптары. */
+  deficits: AssignFloor[];
+  balanced: AssignmentResult | null;
+  maxRsrp: AssignmentResult | null;
 }
 
 export interface Results {
@@ -248,6 +302,24 @@ export interface Results {
   coverage: CoverageMetrics;
   capacity: CapacityResults;
   cells: ResolvedCell[];
-  warnings: string[];
+  warnings: Warning[];
+  /** q = 1 кезіндегі біріктірілген қамту (q < 1 болғанда салыстыру үшін). */
+  coverageAtQ1: { outdoor: number | null; indoor: number | null } | null;
   timing_ms: number;
+}
+
+export type WarningCode =
+  | 'qBeta' | 'q0' | 'lowQOnly' | 'allOff' | 'lteOff' | 'nrOff' | 'clipGrid' | 'powerAbove'
+  | 'outdoorTarget' | 'indoorTarget' | 'unserved' | 'uncovered' | 'reserve' | 'overloadMaxRsrp' | 'planningDeficit' | 'fineGrid';
+
+export interface Warning {
+  code: WarningCode;
+  count?: number;
+  value?: number;
+  block?: number;
+  floor?: number;
+  cellId?: string;
+  siteId?: string;
+  tech?: Tech;
+  panel?: 'settings' | 'load' | 'map' | 'equipment' | 'compare';
 }

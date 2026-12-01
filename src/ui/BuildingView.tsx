@@ -184,6 +184,7 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
         </div>
         <aside className="side">
           <h3>{floorName(floor)}</h3>
+          <FloorDiagnosis block={block} floor={floor} onAdd={t => { changeCount(t, +1); update(s => autoPlaceFloor(s, block, floor, t)); setAskAuto(null); }} />
           <div className="stats3">
             <Stat label="4G LTE" value={pct(fm?.dl.LTE)} tone={tone(fm?.dl.LTE, scenario.thresholds.indoorCoverage)} />
             <Stat label="5G NR" value={pct(fm?.dl.NR)} tone={tone(fm?.dl.NR, scenario.thresholds.indoorCoverage)} />
@@ -249,4 +250,37 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
 export function tone(v: number | null | undefined, target: number): 'ok' | 'bad' | 'none' {
   if (v === null || v === undefined) return 'none';
   return v >= target * 100 - 1e-9 ? 'ok' : 'bad';
+}
+
+/** Қабаттың ағымдағы мәселесі және ықтимал шешімі (нақты есептеу нәтижелерінен). */
+function FloorDiagnosis({ block, floor, onAdd }: { block: number; floor: number; onAdd: (t: Tech) => void }) {
+  const { results, scenario } = useApp();
+  if (!results) return null;
+  const fm = results.coverage.floors.find(f => f.zoneId === block && f.floor === floor);
+  const target = scenario.thresholds.indoorCoverage * 100;
+  const items: { tone: 'bad' | 'warn'; text: string; fix?: string; tech?: Tech }[] = [];
+  if (fm && (fm.dl.any ?? 0) < target) {
+    items.push({ tone: 'bad', text: `Қамту ${pct(fm.dl.any)} < ${fmt(target, 0)}% (LTE ${pct(fm.dl.LTE)}, NR ${pct(fm.dl.NR)}).`, fix: 'Шешім: Dot-тарды әлсіз аймаққа жылжыту, ұяшық қосу немесе сыртқы станциялардың кедергісін азайту (қуат/еңкею).' });
+  }
+  for (const t of ['LTE', 'NR'] as Tech[]) {
+    const f = results.capacity.balanced?.floors.find(x => x.zoneId === block && x.floor === floor && x.tech === t);
+    if (!f) continue;
+    if (f.unserved_Mbps > Math.max(0.5, 0.01 * f.demand_Mbps)) {
+      items.push({ tone: 'bad', tech: t, text: `${t}: ${fmt(f.unserved_Mbps, 1)} / ${fmt(f.demand_Mbps, 1)} Мбит/с өтелмеді — ұяшықтардың сыйымдылығы жетпейді.`, fix: `Шешім: тағы бір ${t} ұяшығын қосу немесе пайдаланушыларды «ұрлайтын» сыртқы ұяшықтың қуатын азайту.` });
+    } else if (f.planShortfall_Mbps > 0.5) {
+      items.push({ tone: 'warn', text: `${t}: сұраныс өтеледі, бірақ (1+r) қоры үшін ${fmt(f.planShortfall_Mbps, 1)} Мбит/с жетпейді.` });
+    }
+  }
+  if (items.length === 0) return <div className="diag ok">✓ Бұл қабатта қамту мен сыйымдылық талапқа сай.</div>;
+  return (
+    <div className="diag">
+      {items.map((it, i) => (
+        <div key={i} className={`diag-item ${it.tone}`}>
+          <b>{it.tone === 'bad' ? 'Мәселе' : 'Ескерту'}:</b> {it.text}
+          {it.fix && <div className="muted small">{it.fix}</div>}
+          {it.tech && <button className="btn sm" onClick={() => onAdd(it.tech!)}>+ {it.tech} ұяшығын қосу және орналастыру</button>}
+        </div>
+      ))}
+    </div>
+  );
 }

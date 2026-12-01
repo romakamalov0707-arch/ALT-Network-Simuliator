@@ -10,6 +10,7 @@ import { cellCapacity_Mbps, eirpAtPower_dBm, wToDbm, wavelength_m } from '../mod
 import type { Cell, Site, Tech } from '../model/types';
 import { siteWedgePath } from './CampusMap';
 import { cellEta } from '../model/scenarios';
+import { ArchDiagram, EquipmentFacts, EquipmentVisual, Hint } from './Equipment';
 
 export function StationView({ siteId, tech, active }: { siteId: string; tech: Tech; active: boolean }) {
   const { scenario, update, replaceTop, results } = useApp();
@@ -20,10 +21,12 @@ export function StationView({ siteId, tech, active }: { siteId: string; tech: Te
   const info = EQUIPMENT[tech === 'LTE' ? 'LTE-out' : 'NR-out'];
   const setSite = (p: Partial<Site>) => update(s => ({ ...s, sites: s.sites.map(x => (x.id === siteId ? { ...x, ...p } : x)) }));
   const setCell = (p: Partial<Cell>) => cell && update(s => ({ ...s, cells: s.cells.map(c => (c.id === cell.id ? { ...c, ...p } : c)) }));
-  const eirp = cell ? eirpAtPower_dBm(prof.referenceEirp_dBm, cell.power_W, prof.nominalPower_W) : null;
+  const on = !!cell && cell.enabled && cell.power_W > 0;
+  const eirp = cell && on ? eirpAtPower_dBm(prof.referenceEirp_dBm, cell.power_W, prof.nominalPower_W) : null;
   const eta = cell ? cellEta(scenario, cell) : prof.eta;
-  const cap = cellCapacity_Mbps(prof.bandwidth_MHz, eta, prof.kDL, scenario.beta);
-  const load = results?.capacity.cellLoads.find(l => l.cellId === cell?.id);
+  const cap = on ? cellCapacity_Mbps(prof.bandwidth_MHz, eta, prof.kDL, scenario.beta) : 0;
+  const load = results?.capacity.balanced?.cells.find(l => l.cellId === cell?.id);
+  const loadMax = results?.capacity.maxRsrp?.cells.find(l => l.cellId === cell?.id);
   const H = scenario.campus.height_m;
 
   return (
@@ -34,6 +37,13 @@ export function StationView({ siteId, tech, active }: { siteId: string; tech: Te
       </ViewHeader>
       <div className="sv-body">
         <div className="sv-visual">
+          <div className="card span2">
+            <div className="card-title">{info.name}</div>
+            <div className="sv-hero">
+              <EquipmentVisual info={info} tech={tech} active={on} />
+              <EquipmentFacts info={info} />
+            </div>
+          </div>
           <div className="card">
             <div className="card-title">{kk.antenna} · {kk.scheme}</div>
             <MastSide site={site} tech={tech} />
@@ -54,6 +64,10 @@ export function StationView({ siteId, tech, active }: { siteId: string; tech: Te
             <div className="card-title">{kk.tilt}: {fmt(site.tilt_deg, 1)}° · бүйірден көрініс</div>
             <TiltSide site={site} tech={tech} />
           </div>
+          <div className="card span2">
+            <div className="card-title">{kk.architecture}</div>
+            <ArchDiagram tech={tech} kind="outdoor" />
+          </div>
         </div>
         <aside className="side">
           {!cell ? <Note tone="warn">{kk.lteOffWarning}</Note> : (
@@ -62,14 +76,16 @@ export function StationView({ siteId, tech, active }: { siteId: string; tech: Te
                 <Toggle checked={cell.enabled} onChange={v => setCell({ enabled: v })} label={`${techLabel(tech)}: ${cell.enabled ? kk.enabled : kk.disabled}`} />
                 <span className="chip-static" style={{ background: TECH_COLOR[tech] }}>{tech}</span>
               </div>
-              <div className="stats3">
-                <Stat label={kk.eirpRs} value={eirp === null ? kk.disabled : `${fmt(eirp, 2)} дБм`} />
-                <Stat label={kk.capacity} value={mbps(cap, 1)} />
-                <Stat label={kk.servedUsers} value={load ? fmt(load.users, 1) : kk.na} sub={load?.loadPercent != null ? `${kk.load}: ${fmt(load.loadPercent, 1)}%` : undefined} />
+              <div className="stats2">
+                <Stat label={<>EIRP_RS <Hint term="eirp" /></>} value={eirp === null ? kk.disabled : `${fmt(eirp, 2)} дБм`} />
+                <Stat label={kk.capacity} value={mbps(cap, 1)} sub={on ? 'C = B·η·k_DL·β' : 'өшірулі → 0'} />
+                <Stat label={`${kk.servedUsers} (${kk.modeBalanced.toLowerCase()})`} value={load ? fmt(load.users, 1) : '0'} sub={load && load.users > 0 ? `${kk.load}: ${fmt(load.loadPercent, 1)}%` : kk.noLoad} />
+                <Stat label={kk.modeMax} value={loadMax && loadMax.users > 0 ? `${fmt(loadMax.loadPercent, 0)}%` : kk.noLoad} sub={loadMax ? `${fmt(loadMax.users, 1)} пайд.` : undefined} tone={loadMax?.overloaded ? 'bad' : undefined} />
               </div>
+              {loadMax?.overloaded && <Note tone="warn">Ең күшті RSRP бойынша қосылғанда бұл ұяшық {fmt(loadMax.loadPercent, 0)}% жүктеледі: оның сигналы ғимараттардың сыртқы бөлігінде ішкі Dot-тардан күштірек. Қуатты азайту немесе еңкеюді арттыру пайдаланушыларды ішкі ұяшықтарға ауыстыруы мүмкін.</Note>}
               <NumberField label={`${kk.txPower} (RF)`} unit="Вт" value={cell.power_W} min={0} max={info.maxPower_W} step={1} digits={1}
                 def={prof.nominalPower_W} onChange={v => setCell({ power_W: v })}
-                hint={`${fmt(cell.power_W, 1)} Вт = ${cell.power_W > 0 ? fmt(wToDbm(cell.power_W), 2) + ' дБм' : '—'} · ${info.maxPowerNote}`} />
+                hint={`${cell.enabled ? '' : 'Ұяшық өшірулі — берілген мән қолданылмайды · '}${fmt(cell.power_W, 1)} Вт = ${cell.power_W > 0 ? fmt(wToDbm(cell.power_W), 2) + ' дБм' : '0 Вт — ұяшық есептен шығарылады'} · ${info.maxPowerNote}`} />
             </>
           )}
           <NumberField label={kk.azimuth} unit="°" value={site.azimuth_deg} min={0} max={360} step={0.5} digits={1}
@@ -93,11 +109,7 @@ export function StationView({ siteId, tech, active }: { siteId: string; tech: Te
             <div className="kv"><span>λ</span><b>{fmt(wavelength_m(prof.fDL_MHz), 3)} м</b></div>
             <div className="kv"><span>k_DL</span><b>{fmt(prof.kDL, 2)}</b></div>
           </div>
-          <Accordion title={kk.why} open>
-            <p>{info.why}</p>
-            <p className="muted"><b>{kk.alternative}</b> {info.alternative}</p>
-          </Accordion>
-          <Accordion title={kk.passport}>
+          <Accordion title={`${kk.passport} және формулалар`}>
             <div className="kv"><span>{kk.radioUnit}</span><b>{info.radio}</b></div>
             <div className="kv"><span>{kk.antenna}</span><b>{info.antenna}</b></div>
             <div className="kv"><span>Тракттар</span><b>{info.paths}</b></div>
@@ -105,7 +117,7 @@ export function StationView({ siteId, tech, active }: { siteId: string; tech: Te
             <p className="small">{info.passport}</p>
             <Formula lhs="EIRP_RS(P)" expr="EIRP_RS0 + 10·lg(P/P0)" subst={cell ? `${fmt(prof.referenceEirp_dBm, 1)} + 10·lg(${fmt(cell.power_W, 2)}/${fmt(prof.nominalPower_W, 2)})` : undefined} result={eirp === null ? kk.disabled : `${fmt(eirp, 2)} дБм`} />
             <Formula lhs="A_dir" expr="min(30; 12·(Δaz/65)² + 12·(Δel/65)²)" result="0…30 дБ" />
-            <Formula lhs="C_cell" expr="B·η·k_DL·β" subst={`${fmt(prof.bandwidth_MHz, 0)}·${fmt(eta, 2)}·${fmt(prof.kDL, 2)}·${fmt(scenario.beta, 2)}`} result={mbps(cap, 2)} />
+            <Formula lhs="C_cell" expr="B·η·k_DL·β" subst={on ? `${fmt(prof.bandwidth_MHz, 0)}·${fmt(eta, 2)}·${fmt(prof.kDL, 2)}·${fmt(scenario.beta, 2)}` : 'өшірулі'} result={mbps(cap, 2)} />
             <p className="muted small">EIRP_RS — бір салыстырмалы анықтамалық ресурстағы модельдік мән; 80 Вт тікелей RSRP-ке айналдырылмайды. Дереккөздер: {info.sources.join('; ')}.</p>
           </Accordion>
           <Badge ok={!!cell && cell.enabled && cell.power_W > 0} yes={kk.enabled} no={kk.disabled} />

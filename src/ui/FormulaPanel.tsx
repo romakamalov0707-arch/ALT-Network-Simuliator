@@ -91,18 +91,29 @@ function LinkDemo() {
 }
 
 function SinrDemo() {
+  const { scenario, results } = useApp();
   const [t, setT] = useState<Tech>('LTE');
   const [s, setS] = useState(-80);
   const [i1, setI1] = useState(-95);
   const [i2, setI2] = useState(-110);
   const [q, setQ] = useState(1);
+  // Ағымдағы сценарий: q және ең күшті сыртқы ұяшықтың орташа мәндері емес — тек q және шу параметрлері ауыстырылады
+  const useCurrentSinr = () => {
+    setQ(scenario.q);
+    const P = results?.points[t];
+    if (P) {
+      // Ашық аумақтағы медиана RSRP пайдалы сигнал ретінде
+      const v = Array.from(P.rsrp).filter(Number.isFinite).sort((x, y) => x - y);
+      if (v.length) setS(Math.round(v[Math.floor(v.length / 2)] * 2) / 2);
+    }
+  };
   const N = noise_dBm(t === 'LTE' ? 15000 : 30000, 10);
   const I = dbmToMw(i1) + dbmToMw(i2);
   const v = sinr_dB(dbmToMw(s), I, q, dbmToMw(N));
   const th = (x: number) => Math.max(1, Math.min(10, (x + 130) / 6));
   return (
     <div>
-      <TechSwitch v={t} set={setT} />
+      <div className="row-btns"><TechSwitch v={t} set={setT} /><button className="btn sm" onClick={useCurrentSinr}>{kk.demos.useCurrent}</button></div>
       <svg viewBox="0 0 300 110" className="demo-svg" role="img" aria-label="SINR">
         <g><path d="M30 90 L40 30 L50 90 M32 80h16" stroke="#239A72" strokeWidth={2} fill="none" /><text x={40} y={104} fontSize={10} textAnchor="middle">Пайдалы</text></g>
         <g><path d="M250 90 L260 30 L270 90 M252 80h16" stroke="#C65B59" strokeWidth={2} fill="none" /><text x={260} y={104} fontSize={10} textAnchor="middle">Кедергі 1</text></g>

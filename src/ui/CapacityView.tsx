@@ -1,15 +1,17 @@
-// Жүктеме және өткізу қабілеті панелі (ТЗ 7, 8, 11.4).
+// Жүктеме және өткізу қабілеті панелі (ТЗ 7, 8, 11.4; доработка 10–11).
 import React, { useMemo, useState } from 'react';
 import { useApp } from './store';
-import { Accordion, Badge, Formula, Note, NumberField, Stat } from './common';
+import { Accordion, Badge, Formula, Note, NumberField, Segmented, Stat } from './common';
 import { TECH_COLOR } from './colors';
 import { floorName, fmt, kk, mbps, techLabel, zoneName } from '../data/kk';
 import { computeCapacity, demandSummary, threeTowerCapacity, zoneShares } from '../model/capacity';
 import { buildPreset, DEFAULTS } from '../model/scenarios';
-import { TECHS, type Scenario, type Tech } from '../model/types';
+import { TECHS, type AssignmentResult, type Scenario, type Tech } from '../model/types';
+import type { SensRow } from '../model/optimize';
+import { Hint } from './Equipment';
 
 export function CapacityView() {
-  const { scenario, update, results } = useApp();
+  const { scenario, update, results, ui, setUi, pushFocus } = useApp();
   const L = scenario.load;
   const setLoad = (p: Partial<Scenario['load']>) => update(s => ({ ...s, load: { ...s.load, ...p } }));
   const cap = results?.capacity ?? computeCapacity(scenario, null, null, null);
@@ -17,7 +19,7 @@ export function CapacityView() {
   const [vMax, setVMax] = useState(30);
   const shares = zoneShares(scenario);
   const rawSum = L.outdoorShare + scenario.campus.buildings.reduce((s, b) => s + b.share, 0);
-  const anyDeficit = cap.deficits.length > 0 || TECHS.some(t => cap.byTech[t].headroom_Mbps < 0);
+  const A: AssignmentResult | null = ui.assignMode === 'balanced' ? cap.balanced : cap.maxRsrp;
 
   const chart = useMemo(() => {
     const withCurrent = (p: Scenario): Scenario => ({ ...p, load: scenario.load, beta: scenario.beta, profiles: scenario.profiles });
@@ -32,12 +34,21 @@ export function CapacityView() {
     return rows;
   }, [scenario, cap]);
 
+  const openCell = (id: string) => {
+    const c = scenario.cells.find(x => x.id === id);
+    if (!c) return;
+    setUi({ drawer: null });
+    if (c.siteId) pushFocus({ kind: 'station', siteId: c.siteId, tech: c.tech });
+    else pushFocus({ kind: 'dot', cellId: c.id, block: c.zoneId, floor: c.floor });
+  };
+  const openFloor = (z: number, f: number | null) => { if (z > 0 && f !== null) { setUi({ drawer: null }); pushFocus({ kind: 'building', block: z, floor: f }); } };
+
   return (
     <div className="panel-body">
-      <Note>{kk.educationalNote} Таңдалған 4000, 30% және 5 Мбит/с — демонстрациялық сценарий, ALT статистикасы емес.</Note>
+      <Note>{kk.educationalNote} 4000 адам, 30% және 5 Мбит/с — демонстрациялық сценарий, ALT статистикасы емес.</Note>
       <h4>{kk.load}</h4>
       <NumberField label={`${kk.users} (бір мезгілде) N`} value={L.people} min={0} max={10000} step={50} digits={0} def={DEFAULTS.load.people} onChange={v => setLoad({ people: Math.round(v) })} />
-      <NumberField label={`Белсенділер үлесі a`} unit="%" value={L.activeFraction} scale={100} min={0} max={1} step={1} digits={1} def={DEFAULTS.load.activeFraction} onChange={v => setLoad({ activeFraction: v })} />
+      <NumberField label="Белсенділер үлесі a" unit="%" value={L.activeFraction} scale={100} min={0} max={1} step={1} digits={1} def={DEFAULTS.load.activeFraction} onChange={v => setLoad({ activeFraction: v })} />
       <NumberField label={`${kk.targetSpeed} v`} unit="Мбит/с" value={L.targetMbps} min={1} max={vMax} step={0.5} digits={1} def={DEFAULTS.load.targetMbps} onChange={v => setLoad({ targetMbps: v })} />
       <label className="check small"><input type="checkbox" checked={vMax === 100} onChange={e => setVMax(e.target.checked ? 100 : 30)} /> 100 Мбит/с-қа дейін кеңейту</label>
       <NumberField label={`${kk.reserve} r`} unit="%" value={L.reserve} scale={100} min={0} max={0.5} step={1} digits={1} def={DEFAULTS.load.reserve} onChange={v => setLoad({ reserve: v })} />
@@ -45,90 +56,171 @@ export function CapacityView() {
 
       <div className="stats3">
         <Stat label={kk.activeUsers} value={fmt(d.active, 1)} />
-        <Stat label="C_demand" value={mbps(d.demand, 1)} />
-        <Stat label="C_plan (қормен)" value={mbps(d.plan, 1)} />
+        <Stat label="C_demand (v)" value={mbps(d.demand, 1)} />
+        <Stat label="C_plan (1+r)" value={mbps(d.plan, 1)} />
       </div>
-      <Formula lhs="N_active" expr="N·a" subst={`${fmt(L.people, 0)}·${fmt(L.activeFraction, 3)}`} result={fmt(d.active, 2)} />
-      <Formula lhs="C_plan" expr="N_active·v·(1+r)" subst={`${fmt(d.active, 2)}·${fmt(L.targetMbps, 2)}·${fmt(1 + L.reserve, 3)}`} result={mbps(d.plan, 2)} />
+      <Formula lhs="C_plan" expr="N·a·v·(1+r)" subst={`${fmt(L.people, 0)}·${fmt(L.activeFraction, 3)}·${fmt(L.targetMbps, 2)}·${fmt(1 + L.reserve, 3)}`} result={mbps(d.plan, 2)} />
 
-      <h4>{kk.required} / {kk.available}</h4>
+      <h4>Нақты бөлу <Hint term="covcap" /></h4>
+      <Segmented label="Бөлу режимі" value={ui.assignMode} onChange={v => setUi({ assignMode: v })}
+        options={[{ value: 'balanced', label: kk.modeBalanced }, { value: 'maxRsrp', label: kk.modeMax }]} />
+      <p className="muted small">
+        {ui.assignMode === 'balanced'
+          ? 'Әр нүкте тек RSRP және SINR талаптарынан өтетін ұяшықтарға бекітіледі. Ұяшықтардың сыйымдылығы асырылмайды (максимал ағын алгоритмі); сыйымдылық жетпесе — сұраныс «өтелмеді» деп саналады.'
+          : 'Әр нүкте ең күшті RSRP ұяшығына бекітіледі; сыйымдылықтан асқан бөлік өтелмейді. Бұл режим артық жүктелген ұяшықтарды көрсетеді.'}
+      </p>
+      {A && (
+        <div className="geo-wrap">
+          <table className="tbl">
+            <thead><tr><th></th><th>{kk.required}</th><th>{kk.served}</th><th>{kk.unserved}</th><th>{kk.uncoveredDemand}</th><th>Қор жетпейді</th></tr></thead>
+            <tbody>
+              {TECHS.map(t => {
+                const b = A.byTech[t];
+                return (
+                  <tr key={t}>
+                    <td><span className="dotc" style={{ background: TECH_COLOR[t] }} />{techLabel(t)}</td>
+                    <td>{fmt(b.demand_Mbps, 1)}</td>
+                    <td className="txt-ok">{fmt(b.served_Mbps, 1)}</td>
+                    <td className={b.unserved_Mbps > 0.5 ? 'txt-bad' : ''}>{fmt(b.unserved_Mbps, 1)}<div className="muted small">{fmt(b.unservedUsers, 1)} пайд.</div></td>
+                    <td className={b.uncovered_Mbps > 0.5 ? 'txt-bad' : ''}>{fmt(b.uncovered_Mbps, 1)}<div className="muted small">{fmt(b.uncoveredUsers, 1)} пайд.</div></td>
+                    <td>{fmt(b.planShortfall_Mbps, 1)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="muted small">Мбит/с. Өтелген + сыйымдылық жетпеген + қамтусыз = сұраныс (пайдаланушылар екі рет саналмайды).</p>
+        </div>
+      )}
+
+      <h4>{kk.capacity}: номиналды, қолжетімді, жоғалған</h4>
       <table className="tbl">
-        <thead><tr><th></th><th>{kk.users}</th><th>{kk.required}</th><th>{kk.available}</th><th>Қор</th><th>{kk.load}</th><th>Қажетті ұяшық</th></tr></thead>
+        <thead><tr><th></th><th>{kk.nominalCap}</th><th>β-мен</th><th>{kk.capLoss}</th><th>Пайдаланылмаған</th><th>{kk.cells}</th></tr></thead>
         <tbody>
           {TECHS.map(t => {
             const b = cap.byTech[t];
+            const served = cap.balanced?.byTech[t].served_Mbps ?? 0;
             return (
               <tr key={t}>
-                <td><span className="dotc" style={{ background: TECH_COLOR[t] }} />{techLabel(t)}</td>
-                <td>{fmt(b.users, 1)}</td>
-                <td>{mbps(b.demandNoReserve_Mbps, 1)} / <b>{mbps(b.demand_Mbps, 1)}</b></td>
-                <td>{mbps(b.available_Mbps, 2)}<div className="muted small">{b.cells} {kk.cell.toLowerCase()}</div></td>
-                <td className={b.headroom_Mbps < 0 ? 'txt-bad' : 'txt-ok'}>{fmt(b.headroom_Mbps, 2, { sign: true })}</td>
-                <td>{b.loadPercent === null ? (b.demand_Mbps > 0 ? kk.deficit : kk.noLoad) : `${fmt(b.loadPercent, 2)}%`}</td>
-                <td>{Number.isFinite(b.requiredCells) ? b.requiredCells : '∞'}</td>
+                <td><span className="dotc" style={{ background: TECH_COLOR[t] }} />{t}</td>
+                <td>{fmt(b.nominal_Mbps, 1)}</td><td>{fmt(b.available_Mbps, 2)}</td>
+                <td>{fmt(b.nominal_Mbps - b.available_Mbps, 2)}</td>
+                <td>{fmt(Math.max(0, b.available_Mbps - served), 1)}</td>
+                <td>{b.cells}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <Badge ok={!anyDeficit} yes={`${kk.sufficient} (технологиялар мен қабаттар бойынша)`} no={anyDeficit && cap.deficits.length ? `${kk.deficit}: ${cap.deficits.length} қабат/аймақ` : kk.insufficient} />
+      <p className="muted small">Сыйымдылықтың қосындысы сұраныстан көп болса да, ол жеткілікті дегенді білдірмейді: пайдаланушылар тек сапа талаптарына сай ұяшықтармен ғана қызмет ала алады. «Пайдаланылмаған» — пайдаланушыларға қолжетімсіз жерде тұрған немесе бос сыйымдылық.</p>
       {scenario.q < 1 && scenario.beta === 1 && <Note tone="warn">{kk.qBetaWarning}</Note>}
-      <Note>{kk.capacityLimitation}</Note>
 
-      <Accordion title={`${kk.deficit} / ${kk.overload} (${cap.deficits.length})`} open={cap.deficits.length > 0}>
-        {cap.deficits.length === 0 ? <p className="txt-ok">{kk.sufficient}: барлық қабаттарда номиналды өткізу қабілеті жеткілікті.</p> : (
+      {A && (
+        <Accordion title={`Ұяшықтар жүктемесі (${A.cells.filter(c => c.overloaded).length} артық жүктелген)`} open={ui.assignMode === 'maxRsrp'}>
+          <table className="tbl small">
+            <thead><tr><th>{kk.cell}</th><th>{kk.users}</th><th>Бекітілген, Мбит/с</th><th>C</th><th>{kk.load}</th><th>(1+r)</th></tr></thead>
+            <tbody>{[...A.cells].sort((a, b) => (b.loadPercent ?? 0) - (a.loadPercent ?? 0)).slice(0, 16).map(l => (
+              <tr key={l.cellId} className="clickable" onClick={() => openCell(l.cellId)}>
+                <td>{l.cellId}</td><td>{fmt(l.users, 1)}</td><td>{fmt(l.demand_Mbps, 1)}</td><td>{fmt(l.capacity_Mbps, 0)}</td>
+                <td className={l.overloaded ? 'txt-bad' : ''}>{l.users > 0 ? `${fmt(l.loadPercent, 0)}%` : kk.noLoad}</td>
+                <td className={(l.planLoadPercent ?? 0) > 100 ? 'txt-bad' : ''}>{l.users > 0 ? `${fmt(l.planLoadPercent, 0)}%` : '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </Accordion>
+      )}
+
+      {A && (
+        <Accordion title={`Мәселелі қабаттар: ${kk.problemFloors(A.problemFloors, A.problemPairs)}`} open>
+          {A.problemPairs === 0 ? <p className="txt-ok">Барлық қабаттарда сұраныс өтеледі.</p> : (
+            <table className="tbl small">
+              <thead><tr><th>Аймақ</th><th>{kk.floor}</th><th>Техн.</th><th>{kk.required}</th><th>{kk.unserved}</th><th>Қамтусыз</th></tr></thead>
+              <tbody>{A.floors.filter(f => f.unserved_Mbps > Math.max(0.5, 0.01 * f.demand_Mbps)).sort((a, b) => b.unserved_Mbps - a.unserved_Mbps).map((f, i) => (
+                <tr key={i} className="clickable" onClick={() => openFloor(f.zoneId, f.floor)}>
+                  <td>{zoneName(f.zoneId)}</td><td>{f.floor === null ? '—' : floorName(f.floor)}</td><td>{f.tech}</td>
+                  <td>{fmt(f.demand_Mbps, 1)}</td><td className="txt-bad">{fmt(f.unserved_Mbps, 1)}</td><td>{fmt(f.uncovered_Mbps, 1)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+          <p className="muted small">Қабат «мәселелі»: өтелмеген сұраныс &gt; max(0,5 Мбит/с; қабат сұранысының 1%).</p>
+        </Accordion>
+      )}
+
+      <Accordion title={`Жоспарлау әдісі (әр қабат тек өз ұяшықтарымен): ${cap.planningDeficits.length} тапшылық`}>
+        <p className="muted small">ТЗ 7.2 бойынша қарапайым тексеру: қабаттың жоспарлық сұранысы (1+r қорымен) тек сол қабаттағы ұяшықтардың сыйымдылығымен салыстырылады. Нақты пайдаланушыларды бөлуді ескермейді.</p>
+        {cap.planningDeficits.length === 0 ? <p className="txt-ok">{kk.sufficient}</p> : (
           <table className="tbl small">
             <thead><tr><th>Аймақ</th><th>{kk.floor}</th><th>Техн.</th><th>{kk.required}</th><th>{kk.available}</th></tr></thead>
-            <tbody>{cap.deficits.map((f, i) => (
+            <tbody>{cap.planningDeficits.map((f, i) => (
               <tr key={i}><td>{zoneName(f.zoneId)}</td><td>{f.floor === null ? '—' : floorName(f.floor)}</td><td>{f.tech}</td><td className="txt-bad">{fmt(f.demand_Mbps, 2)}</td><td>{fmt(f.available_Mbps, 0)}</td></tr>
             ))}</tbody>
           </table>
         )}
       </Accordion>
 
-      <Accordion title="Аймақтар бойынша үлестер және жүктеме">
-        <p className="muted small">Үлестер қосындысы әрқашан 100%-ға нормаланады. Ағымдағы енгізілген қосынды: {fmt(rawSum * 100, 1)}%.</p>
-        <NumberField label={`${kk.outdoor}`} unit="%" value={L.outdoorShare} scale={100} min={0} max={1} step={1} digits={1} def={DEFAULTS.load.outdoorShare} onChange={v => setLoad({ outdoorShare: v })} />
+      <Accordion title="Аймақтар бойынша үлестер">
+        <p className="muted small">Үлестер қосындысы әрқашан 100%-ға нормаланады. Енгізілген қосынды: {fmt(rawSum * 100, 1)}%.</p>
+        <NumberField label={kk.outdoor} unit="%" value={L.outdoorShare} scale={100} min={0} max={1} step={1} digits={1} def={DEFAULTS.load.outdoorShare} onChange={v => setLoad({ outdoorShare: v })} />
         {scenario.campus.buildings.map(b => (
           <NumberField key={b.id} label={`${b.id}-блок`} unit="%" value={b.share} scale={100} min={0} max={1} step={1} digits={1}
             def={DEFAULTS.campus.buildings.find(x => x.id === b.id)?.share}
             onChange={v => update(s => ({ ...s, campus: { ...s.campus, buildings: s.campus.buildings.map(x => (x.id === b.id ? { ...x, share: v } : x)) } }))} />
         ))}
-        {Math.abs(rawSum - 1) > 1e-9 && <Note tone="warn">Қосынды 100% емес — есептеуде нормаланған үлестер қолданылады: {[...shares.entries()].map(([z, v]) => `${zoneName(z)} ${fmt(v * 100, 1)}%`).join(', ')}</Note>}
-        <table className="tbl small">
-          <thead><tr><th>Аймақ</th><th>Үлес</th>{TECHS.map(t => <th key={t}>{t}: қажет / бар</th>)}</tr></thead>
-          <tbody>
-            {[0, ...scenario.campus.buildings.map(b => b.id)].map(z => (
-              <tr key={z}>
-                <td>{zoneName(z)}</td><td>{fmt((shares.get(z) ?? 0) * 100, 1)}%</td>
-                {TECHS.map(t => {
-                  const zc = cap.zones.find(x => x.zoneId === z && x.tech === t);
-                  return <td key={t} className={zc?.deficit ? 'txt-bad' : ''}>{fmt(zc?.demand_Mbps, 1)} / {fmt(zc?.available_Mbps, 0)}</td>;
+        {Math.abs(rawSum - 1) > 1e-9 && <Note tone="warn">Қосынды 100% емес — нормаланған үлестер қолданылады: {[...shares.entries()].map(([z, v]) => `${zoneName(z)} ${fmt(v * 100, 1)}%`).join(', ')}</Note>}
+      </Accordion>
+
+      <SensitivityBlock />
+
+      <h4>Конфигурацияларды салыстыру (номиналды сыйымдылық)</h4>
+      <CapChart rows={chart} demand={{ LTE: cap.byTech.LTE.demand_Mbps, NR: cap.byTech.NR.demand_Mbps }} />
+      <p className="muted small">Ағымдағы жүктеме, η, k_DL және β бойынша. Тек қосынды сыйымдылық — пайдаланушыларды нақты бөлуді ескермейді.</p>
+      <Badge ok={cap.deficits.length === 0} yes={kk.sufficient} no={`${kk.deficit}: ${cap.deficits.length} «қабат—технология» жұбы`} />
+    </div>
+  );
+}
+
+function SensitivityBlock() {
+  const { scenario, sensitivity } = useApp();
+  const [rows, setRows] = useState<SensRow[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const qs = [1, 0.5, 0.25, 0.1], betas = [1, 0.9, 0.75, 0.5];
+  const run = async () => {
+    setBusy(true); setErr(null);
+    try { setRows(await sensitivity(scenario, qs, betas)); } catch (e) { setErr(String(e)); }
+    setBusy(false);
+  };
+  const oT = scenario.thresholds.outdoorCoverage * 100, iT = scenario.thresholds.indoorCoverage * 100;
+  return (
+    <Accordion title={`${kk.sensitivity} (q × β)`}>
+      <p className="muted small">Әр комбинация толық қайта есептеледі. q қамту мен SINR-ге, β тек сыйымдылыққа әсер етеді; олардың арасында автоматты байланыс жоқ. Ұяшықта: ашық/ішкі қамту, % және өтелген сұраныс үлесі.</p>
+      <button className="btn sm primary" onClick={run} disabled={busy}>{busy ? kk.recalculating : kk.sensRun}</button>
+      {err && <Note tone="warn">{kk.calcError}: {err}</Note>}
+      {rows && (
+        <div className="geo-wrap">
+          <table className="tbl small sens">
+            <thead><tr><th>q \ β</th>{betas.map(b => <th key={b}>β = {fmt(b, 2)}</th>)}</tr></thead>
+            <tbody>{qs.map(q => (
+              <tr key={q}>
+                <th>q = {fmt(q, 2)}</th>
+                {betas.map(b => {
+                  const r = rows.find(x => x.q === q && x.beta === b)!;
+                  const covOk = (r.outdoor ?? 0) >= oT && (r.indoor ?? 0) >= iT;
+                  const sv = r.demand > 0 ? (100 * r.served) / r.demand : null;
+                  return (
+                    <td key={b} className={covOk && (sv ?? 0) >= 99.9 ? 'cell-ok' : covOk ? 'cell-mid' : 'cell-bad'}>
+                      {fmt(r.outdoor, 1)} / {fmt(r.indoor, 1)}
+                      <div>{sv === null ? kk.noLoad : `өтелді ${fmt(sv, 1)}%`}</div>
+                    </td>
+                  );
                 })}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </Accordion>
-
-      <Accordion title="Қызмет көрсететін ұяшық режимі (қосымша)">
-        <p className="muted small">Сұраныс тор аудандары бойынша бөлінеді, әр қамтылған нүкте таңдалған ұяшыққа бекітіледі. Қамтылмаған пайдаланушылар жалпы сұраныстан алынбайды.</p>
-        {TECHS.map(t => (
-          <div key={t} className="kv"><span>{techLabel(t)}: қамтылмаған</span><b>{fmt(cap.uncovered[t].users, 1)} пайд. · {mbps(cap.uncovered[t].demand_Mbps, 1)}</b></div>
-        ))}
-        <table className="tbl small">
-          <thead><tr><th>{kk.cell}</th><th>{kk.users}</th><th>{kk.required}</th><th>C</th><th>{kk.load}</th></tr></thead>
-          <tbody>{[...cap.cellLoads].sort((a, b) => (b.loadPercent ?? 0) - (a.loadPercent ?? 0)).slice(0, 12).map(l => (
-            <tr key={l.cellId}><td>{l.cellId}</td><td>{fmt(l.users, 1)}</td><td>{fmt(l.demand_Mbps, 1)}</td><td>{fmt(l.capacity_Mbps, 0)}</td>
-              <td className={(l.loadPercent ?? 0) > 100 ? 'txt-bad' : ''}>{l.users > 0 ? `${fmt(l.loadPercent, 1)}%` : kk.noLoad}</td></tr>
-          ))}</tbody>
-        </table>
-      </Accordion>
-
-      <h4>Конфигурацияларды салыстыру</h4>
-      <CapChart rows={chart} demand={{ LTE: cap.byTech.LTE.demand_Mbps, NR: cap.byTech.NR.demand_Mbps }} />
-      <p className="muted small">Ағымдағы жүктеме, η, k_DL және β бойынша есептелген. Бұл салыстыру тек нақты конфигурацияларға қатысты; кез келген үш алаңды шешім жеткіліксіз екенін дәлелдемейді.</p>
-    </div>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </Accordion>
   );
 }
 

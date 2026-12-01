@@ -72,7 +72,7 @@ export function Accordion({ title, children, open, className }: { title: React.R
   );
 }
 
-export function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'ok' | 'bad' | 'warn' | 'none' }) {
+export function Stat({ label, value, sub, tone }: { label: React.ReactNode; value: React.ReactNode; sub?: React.ReactNode; tone?: 'ok' | 'bad' | 'warn' | 'none' }) {
   return (
     <div className={`stat ${tone ? 'tone-' + tone : ''}`}>
       <div className="stat-label">{label}</div>
@@ -117,7 +117,7 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   }
 }
 
-export function Modal({ title, children, onClose, actions }: { title: string; children: React.ReactNode; onClose: () => void; actions?: React.ReactNode }) {
+export function Modal({ title, children, onClose, actions, wide }: { title: string; children: React.ReactNode; onClose: () => void; actions?: React.ReactNode; wide?: boolean }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     window.addEventListener('keydown', h, true);
@@ -125,7 +125,7 @@ export function Modal({ title, children, onClose, actions }: { title: string; ch
   }, [onClose]);
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
+      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
         <h2>{title}</h2>
         <div className="modal-body">{children}</div>
         <div className="modal-actions">{actions ?? <button className="btn" onClick={onClose} autoFocus>{kk.close}</button>}</div>

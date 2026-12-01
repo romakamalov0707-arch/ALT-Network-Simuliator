@@ -29,12 +29,12 @@ describe('жүктеме және өткізу қабілеті', () => {
   it('бастапқы тапшылықтар: 12 LTE + 2 NR этаж, кеңейтілгенде жоқ', () => {
     const c = computeCapacity(buildPreset('initial'), null, null, null);
     const key = (f: { zoneId: number; floor: number | null }) => `${f.zoneId}-${f.floor}`;
-    const lte = c.deficits.filter(d => d.tech === 'LTE').map(key).sort();
-    const nr = c.deficits.filter(d => d.tech === 'NR').map(key).sort();
+    const lte = c.planningDeficits.filter(d => d.tech === 'LTE').map(key).sort();
+    const nr = c.planningDeficits.filter(d => d.tech === 'NR').map(key).sort();
     expect(lte).toEqual(['2-0', '2-5', '2-6', '2-7', '2-8', '3-0', '3-2', '5-0', '5-4', '5-5', '5-6', '5-7'].sort());
     expect(nr).toEqual(['1-2', '5-0']);
     const b5 = c.floors.find(f => f.tech === 'LTE' && f.zoneId === 5 && f.floor === 0)!;
     expect(b5.demand_Mbps).toBeCloseTo(72.78, 2);
-    expect(computeCapacity(buildPreset('expanded'), null, null, null).deficits).toHaveLength(0);
+    expect(computeCapacity(buildPreset('expanded'), null, null, null).planningDeficits).toHaveLength(0);
   });
 });

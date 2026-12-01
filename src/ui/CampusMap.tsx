@@ -34,7 +34,7 @@ export function siteWedgePath(s: Site, H: number, r: number, half = 32.5): strin
 export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimmed, focusKey, onOpenBuilding, onOpenStation, onPickPoint }, ref) {
   const { scenario, results, grid, ui, update } = useApp();
   const W = scenario.campus.width_m, H = scenario.campus.height_m;
-  const full: VB = useMemo(() => ({ x: -10, y: -8, w: W + 24, h: H + 22 }), [W, H]);
+  const full: VB = useMemo(() => ({ x: -5, y: -5, w: W + 15, h: H + 15 }), [W, H]);
   const { vb, setVb, animateTo, current } = useViewBox(full);
   const { ref: boxRef, size } = useElementSize<HTMLDivElement>();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -195,31 +195,36 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
           const s = drag?.siteId === s0.id ? { ...s0, x: drag.x, y: drag.y } : s0;
           const cells = scenario.cells.filter(c => c.siteId === s.id);
           const on = cells.filter(c => c.enabled && c.power_W > 0).map(c => c.tech);
-          const col = ui.tech === 'LTE' ? TECH_COLOR.LTE : ui.tech === 'NR' ? TECH_COLOR.NR : ACCENT;
-          const r = Math.max(14 * u, 1.2);
+          const r = Math.max(13 * u, 1.1);
+          const az = s.azimuth_deg * Math.PI / 180;
+          // Қолтаңба сәулеге қарсы жаққа қойылады — сәуле мен жазу қабаттаспайды
+          const lx = s.x - Math.sin(az) * (r + 14 * u), ly = H - s.y + Math.cos(az) * (r + 14 * u);
+          const wedges = (['LTE', 'NR'] as const).filter(t => on.includes(t) && (ui.tech === 'both' || ui.tech === t));
           return (
             <g key={s.id} className={`${dim('s' + s.id)} site`}>
-              {ui.showBeams && on.length > 0 && (
-                <g pointerEvents="none">
-                  <path d={siteWedgePath(s, H, 40)} fill={col} fillOpacity={0.12} stroke={col} strokeOpacity={0.5} strokeWidth={0.3} strokeDasharray="1 0.8" />
-                  <line x1={s.x} y1={H - s.y} x2={s.x + 40 * Math.sin(s.azimuth_deg * Math.PI / 180)} y2={H - s.y - 40 * Math.cos(s.azimuth_deg * Math.PI / 180)} stroke={col} strokeWidth={0.35} strokeOpacity={0.7} />
-                  <text x={s.x + 11 * Math.sin(s.azimuth_deg * Math.PI / 180)} y={H - s.y - 11 * Math.cos(s.azimuth_deg * Math.PI / 180)} className="beam-label" fontSize={10 * u}>{kk.schematicBeam}</text>
+              {ui.showBeams && wedges.map((t, k) => (
+                <g key={t} pointerEvents="none">
+                  <path d={siteWedgePath(s, H, 40 - k * 6)} fill={TECH_COLOR[t]} fillOpacity={0.1} stroke={TECH_COLOR[t]} strokeOpacity={0.6} strokeWidth={0.3} strokeDasharray="1 0.8" />
                 </g>
-              )}
+              ))}
+              {ui.showBeams && wedges.length > 0 && <line x1={s.x} y1={H - s.y} x2={s.x + 40 * Math.sin(az)} y2={H - s.y - 40 * Math.cos(az)} stroke={ACCENT} strokeWidth={0.3} strokeOpacity={0.6} pointerEvents="none" />}
               <g role="button" tabIndex={0} aria-label={`${s.id}, ${kk.baseStation}`} className="site-hit"
                 onPointerDown={e => {
                   e.stopPropagation();
                   if (ui.editMode) { (e.target as Element).setPointerCapture?.(e.pointerId); setDrag({ siteId: s.id, x: s.x, y: s.y }); }
                 }}
-                onPointerMove={e => { if (drag) onBgMove(e); else showTip(e, [`${s.id} · ${kk.baseStation}`, `${on.join(' + ') || kk.disabled} · ${kk.azimuth} ${fmt(s.azimuth_deg, 1)}°`]); }}
+                onPointerMove={e => { if (drag) onBgMove(e); else showTip(e, [`${s.id} · ${kk.baseStation}`, `${on.join(' + ') || kk.disabled} · ${kk.azimuth} ${fmt(s.azimuth_deg, 1)}° · ${kk.tilt.toLowerCase()} ${fmt(s.tilt_deg, 1)}°`]); }}
                 onPointerUp={e => { if (drag) onBgUp(e); }}
                 onPointerLeave={() => !drag && setTip(null)}
                 onClick={() => { if (!ui.editMode) onOpenStation(s.id); }} onKeyDown={e => onKey(e, () => onOpenStation(s.id))}>
                 <circle cx={s.x} cy={H - s.y} r={Math.max(22 * u, r)} fill="transparent" />
-                <circle cx={s.x} cy={H - s.y} r={r} fill="#fff" stroke={on.length ? ACCENT : '#9AA7B5'} strokeWidth={2 * u} />
-                <path transform={`translate(${s.x - r * 0.62},${H - s.y - r * 0.62}) scale(${r * 1.24 / 24})`} d="M12 10v11M8 21h8M12 10l-4 11M12 10l4 11M8.5 6.5a5 5 0 0 1 7 0M6 4a8.5 8.5 0 0 1 12 0"
-                  fill="none" stroke={on.length ? ACCENT : '#9AA7B5'} strokeWidth={2.2} strokeLinecap="round" />
-                <text x={s.x} y={H - s.y + r + 12 * u} className="site-label" fontSize={11 * u}>{s.id}</text>
+                <rect x={s.x - r} y={H - s.y - r} width={2 * r} height={2 * r} rx={r * 0.45} fill="#fff" stroke={on.length ? ACCENT : '#9AA7B5'} strokeWidth={2.2 * u} />
+                <g transform={`translate(${s.x - r * 0.7},${H - s.y - r * 0.7}) scale(${r * 1.4 / 24})`} fill="none" stroke={on.length ? ACCENT : '#9AA7B5'} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 9v12M8.5 21h7M12 9l-3.5 12M12 9l3.5 12" />
+                  <rect x="10" y="3" width="4" height="6" rx="1" fill={on.length ? ACCENT : '#9AA7B5'} />
+                  <path d="M6.5 4.5a6 6 0 0 0 0 4M17.5 4.5a6 6 0 0 1 0 4" />
+                </g>
+                <text x={lx} y={ly + 4 * u} className="site-label" fontSize={11 * u}>{s.id}</text>
               </g>
             </g>
           );

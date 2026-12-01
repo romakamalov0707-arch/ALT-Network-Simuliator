@@ -32,6 +32,25 @@ describe('сақтау, импорт, тексеру', () => {
     const overlap = { ...sc, campus: { ...sc.campus, buildings: sc.campus.buildings.map(b => (b.id === 1 ? { ...b, x: 70 } : b)) } };
     expect(validateScenario(overlap).ok).toBe(false);
   });
+  it('құрылымы бұзылған импорт құлатпайды, қате қайтарады', () => {
+    const base = buildPreset('initial');
+    const cases: unknown[] = [
+      null, 42, [], { ...base, campus: 'x' }, { ...base, cells: {} }, { ...base, cells: [null] },
+      { ...base, cells: [{ ...base.cells[5], profileId: 'XXX' }] },
+      { ...base, cells: [{ ...base.cells[5], tech: 'NR' }] }, // профиль LTE, техн. NR
+      { ...base, cells: [{ ...base.cells[5], floor: 1.5 }] },
+      { ...base, cells: [{ ...base.cells[5], power_W: -1 }] },
+      { ...base, preset: 'hack' },
+      { ...base, campus: { ...base.campus, buildings: [null] } },
+      { ...base, sites: [{ id: 5 }] },
+    ];
+    for (const c of cases) {
+      const r = validateScenario(c);
+      expect(r.ok).toBe(false);
+      expect(r.errors.length).toBeGreaterThan(0);
+    }
+    expect(parseImport(JSON.stringify({ app: 'alt-network-simulator', version: 1, scenario: { version: 1 } })).ok).toBe(false);
+  });
   it('ұяшық санын өзгерту тұрақты ID береді', () => {
     const s = setFloorCount(buildPreset('initial'), 2, 5, 'LTE', 2);
     expect(s.cells.filter(c => c.zoneId === 2 && c.floor === 5 && c.tech === 'LTE').map(c => c.id)).toEqual(['B2-F05-LTE-01', 'B2-F05-LTE-02']);

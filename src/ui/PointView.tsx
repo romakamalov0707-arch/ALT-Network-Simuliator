@@ -8,20 +8,33 @@ import { floorName, fmt, kk, techLabel, zoneName } from '../data/kk';
 import { FloorWalls } from './BuildingView';
 import type { Tech } from '../model/types';
 import type { CellDetail } from '../model/coverage';
+import { findPointIndex } from '../model/geometry';
+import { dbmToMw, sinr_dB } from '../model/radio';
+import { Hint } from './Equipment';
 
 const OBS_NAMES = [kk.extWall, kk.intWall, kk.slab, kk.basementWall];
 const OBS_COLORS = ['#10243A', '#536579', '#155BB8', '#8A5A2B'];
 
 export function PointView({ tech, point, active }: { tech: Tech; point: { x: number; y: number; z: number; zoneId: number; floor: number }; active: boolean }) {
-  const { scenario, engine, replaceTop, pushFocus, results } = useApp();
+  const { scenario, engine, replaceTop, pushFocus, results, grid } = useApp();
   const ins = useMemo(() => engine.inspect(scenario, tech, point), [engine, scenario, tech, point]);
   const [showAll, setShowAll] = useState(false);
   const s = ins.serving;
   const H = scenario.campus.height_m;
   const r = scenario.radio;
   const w = r.wallLoss_dB[tech];
-  const load = s ? results?.capacity.cellLoads.find(l => l.cellId === s.cell.id) : undefined;
-  const speed = s && ins.dlPass ? (load?.perUser_Mbps ?? null) : 0;
+  // Тор нүктесі: теңестірілген бөлудің нақты нәтижесі (бекітілген ұяшық, өтелген үлес)
+  const gi = grid && results && grid.n === results.points.LTE.rsrp.length ? findPointIndex(grid, point.zoneId, point.floor, point.x, point.y) : -1;
+  const P = results?.points[tech];
+  const frac = gi >= 0 && P?.servedFrac ? P.servedFrac[gi] : null;
+  const assignedId = gi >= 0 && P?.assigned && P.assigned[gi] >= 0 ? results!.cells.filter(c => c.tech === tech)[P.assigned[gi]]?.id : undefined;
+  const v = scenario.load.targetMbps;
+  const speed = !s || !ins.dlPass ? 0 : frac === null ? null : v * frac;
+  // Сапа талаптарынан өтетін барлық кандидат ұяшықтар (әрқайсысы үшін жеке SINR)
+  const totalMw = ins.details.reduce((acc, d) => acc + d.rsrp_mW, 0);
+  const nMw = dbmToMw(ins.noise_dBm);
+  const cands = ins.details.map(d => ({ d, sinr: sinr_dB(d.rsrp_mW, totalMw - d.rsrp_mW, scenario.q, nMw) }))
+    .filter(x => x.d.rsrp_dBm >= scenario.thresholds.rsrp_dBm && x.sinr >= scenario.thresholds.sinr_dB);
 
   const openServing = () => {
     if (!s) return;
@@ -58,8 +71,8 @@ export function PointView({ tech, point, active }: { tech: Tech; point: { x: num
         </div>
         <aside className="side">
           <div className="stats3">
-            <Stat label="RSRP" value={s ? <span style={{ color: rsrpColor(s.rsrp_dBm) }}>{fmt(s.rsrp_dBm, 2)} дБм</span> : kk.noCoverage} />
-            <Stat label="SINR" value={ins.sinr_dB === null ? kk.na : <span style={{ color: sinrColor(ins.sinr_dB) }}>{fmt(ins.sinr_dB, 2)} дБ</span>} />
+            <Stat label={<>RSRP <Hint term="rsrp" /></>} value={s ? <span style={{ color: rsrpColor(s.rsrp_dBm) }}>{fmt(s.rsrp_dBm, 2)} дБм</span> : kk.noCoverage} />
+            <Stat label={<>SINR <Hint term="sinr" /></>} value={ins.sinr_dB === null ? kk.na : <span style={{ color: sinrColor(ins.sinr_dB) }}>{fmt(ins.sinr_dB, 2)} дБ</span>} />
             <Stat label={kk.coverage} value={<Badge ok={s ? ins.dlPass : false} yes={kk.covered} no={kk.notCovered} />} />
           </div>
           {s && (
@@ -67,7 +80,10 @@ export function PointView({ tech, point, active }: { tech: Tech; point: { x: num
               <div className="kv"><span>{kk.servingCell}</span><button className="link-btn" onClick={openServing}>{s.cell.id} →</button></div>
               <div className="kv"><span>{kk.distance} d2D / d3D</span><b>{fmt(s.d2D_m, 2)} / {fmt(s.d3D_m, 2)} м</b></div>
               <div className="kv"><span>{kk.obstacles}</span><b>{s.counts.map((n, i) => (n ? `${OBS_NAMES[i]} ×${n}` : '')).filter(Boolean).join(', ') || 'жоқ'}</b></div>
-              <div className="kv"><span>{kk.speedEst}</span><b>{speed === null ? kk.noLoad : `${fmt(speed, 2)} Мбит/с`}</b></div>
+              <div className="kv"><span>Қолжетімді жылдамдық (бір пайдаланушыға)</span><b>{speed === null ? kk.na : `${fmt(speed, 2)} / ${fmt(v, 1)} Мбит/с`}</b></div>
+              {frac !== null && ins.dlPass && <div className="kv"><span>Сұраныстың өтелген үлесі</span><b className={frac < 0.999 ? 'txt-bad' : 'txt-ok'}>{fmt(frac * 100, 1)}%</b></div>}
+              {assignedId && assignedId !== s.cell.id && <div className="kv"><span>Теңестіру бойынша бекітілген ұяшық</span><b>{assignedId}</b></div>}
+              <p className="muted small">Жылдамдық = v · өтелген үлес; жүктемені теңестіру нәтижесінен алынады. Бұл DL бағалауы.</p>
               <div className="kv"><span>{kk.ulCheck}: SNR_UL</span><b>{fmt(s.ul.snr_dB, 2)} дБ</b></div>
               <Badge ok={ins.ulPass} yes="UL ≥ 5 дБ" no="UL < 5 дБ" />
               <Note>{kk.ulApprox}</Note>
@@ -94,6 +110,8 @@ export function PointView({ tech, point, active }: { tech: Tech; point: { x: num
                 <Formula lhs="SINR" expr="10·lg(S / (q·I + N))"
                   subst={`10·lg(${linear(s.rsrp_mW)} / (${fmt(scenario.q, 2)}·${linear(ins.interference_mW)} + ${linear(Math.pow(10, ins.noise_dBm / 10))}))`} result={`${fmt(ins.sinr_dB, 2)} дБ`} />
                 <Formula lhs="DL" expr={`RSRP ≥ ${fmt(scenario.thresholds.rsrp_dBm, 1)} дБм және SINR ≥ ${fmt(scenario.thresholds.sinr_dB, 1)} дБ`} result={ins.dlPass ? kk.meets : kk.fails} />
+                <Formula lhs="v_нүкте" expr="v · өтелген үлес" subst={frac !== null && ins.dlPass ? `${fmt(v, 2)} · ${fmt(frac, 3)}` : 'қамту жоқ'} result={speed === null ? kk.na : `${fmt(speed, 2)} Мбит/с`} />
+                <p className="muted small">Төмендегі UL — тек шуды ескеретін жуық бағалау, DL қамтуынан бөлек.</p>
                 <Formula lhs="L_UL" expr="L_total + 20·lg(f_UL/f_DL)" result={`${fmt(s.ul.lUl_dB, 2)} дБ`} />
                 <Formula lhs="P_RX_UL" expr="23 + G_RX_BS − L_UL − A_dir − 2" subst={`23 + ${fmt(s.cell.profile.rxGain_dBi, 1)} − ${fmt(s.ul.lUl_dB, 2)} − ${fmt(s.aDir_dB, 2)} − ${fmt(r.systemLoss_dB, 1)}`} result={`${fmt(s.ul.prx_dBm, 2)} дБм`} />
                 <Formula lhs="SNR_UL" expr="P_RX_UL − N_UL" subst={`${fmt(s.ul.prx_dBm, 2)} − (${fmt(s.ul.noise_dBm, 2)})`} result={`${fmt(s.ul.snr_dB, 2)} дБ`} />
@@ -107,6 +125,20 @@ export function PointView({ tech, point, active }: { tech: Tech; point: { x: num
                   </table>
                 )}
               </div>
+            )}
+          </Accordion>
+          <Accordion title={`Қызмет көрсете алатын ұяшықтар (${cands.length})`}>
+            <p className="muted small">Жүктемені теңестіру тек осы тізімдегі ұяшықтарды қолданады: әрқайсысы үшін RSRP ≥ {fmt(scenario.thresholds.rsrp_dBm, 0)} дБм және өз SINR ≥ {fmt(scenario.thresholds.sinr_dB, 0)} дБ.</p>
+            {cands.length === 0 ? <p>{kk.noCoverage}</p> : (
+              <table className="tbl small">
+                <thead><tr><th>{kk.cell}</th><th>RSRP, дБм</th><th>SINR, дБ</th><th></th></tr></thead>
+                <tbody>{cands.map(x => (
+                  <tr key={x.d.cell.id} className={x.d.cell.id === assignedId ? 'cur' : ''}>
+                    <td>{x.d.cell.id}</td><td>{fmt(x.d.rsrp_dBm, 2)}</td><td>{fmt(x.sinr, 2)}</td>
+                    <td>{x.d.cell.id === assignedId ? 'бекітілген' : x.d === s ? 'ең күшті' : ''}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
             )}
           </Accordion>
           <Accordion title={`${kk.topInterferers} (q = ${fmt(scenario.q, 2)})`}>

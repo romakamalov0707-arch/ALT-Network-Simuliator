@@ -11,6 +11,18 @@ export interface ValidationResult { ok: boolean; errors: string[]; warnings: str
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function validateScenario(input: unknown): ValidationResult {
+  try {
+    return validateInner(input);
+  } catch {
+    // Күтпеген құрылым ешқашан қолданбаны құлатпауы керек
+    return { ok: false, errors: [kk.validation.badJson], warnings: [] };
+  }
+}
+
+const PROFILE_IDS = ['LTE-out', 'NR-out', 'LTE-in', 'NR-in'];
+const PRESET_IDS = ['initial', 'expanded', 'optimizedCandidate', 'custom'];
+
+function validateInner(input: unknown): ValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
   const V = kk.validation;
@@ -29,6 +41,19 @@ export function validateScenario(input: unknown): ValidationResult {
   }
   if (errors.length) return { ok: false, errors, warnings };
   if (s.version !== 1) return { ok: false, errors: [V.version], warnings };
+  for (const f of ['campus', 'load', 'radio', 'thresholds', 'profiles'] as const) if (!isObj((s as any)[f])) errors.push(V.notObjectField(f));
+  if (!Array.isArray(s.sites)) errors.push(V.notArray('sites'));
+  if (!Array.isArray(s.cells)) errors.push(V.notArray('cells'));
+  if (errors.length) return { ok: false, errors, warnings };
+  if (s.preset !== undefined && !PRESET_IDS.includes(s.preset as string)) errors.push(V.badValue('preset'));
+  if (s.cells.length > 2000) errors.push(V.range('cells.length', 0, 2000));
+  if (!isObj(s.campus.buildings as unknown) && !Array.isArray(s.campus.buildings)) errors.push(V.notArray('campus.buildings'));
+  if (Array.isArray(s.campus.buildings) && (s.campus.buildings.length > 20 || s.campus.buildings.some(b => !isObj(b)))) errors.push(V.badValue('campus.buildings'));
+  if (s.sites.some(x => !isObj(x) || typeof (x as any).id !== 'string')) errors.push(V.badValue('sites'));
+  if (s.cells.some(x => !isObj(x) || typeof (x as any).id !== 'string' || !(x as any).id)) errors.push(V.badValue('cells'));
+  if (errors.length) return { ok: false, errors, warnings };
+  const siteIds = new Set<string>();
+  for (const st of s.sites) { if (siteIds.has(st.id)) errors.push(V.duplicate(st.id)); siteIds.add(st.id); }
 
   const c = s.campus;
   pos(c.width_m, 'campus.width_m'); pos(c.height_m, 'campus.height_m');
@@ -95,6 +120,11 @@ export function validateScenario(input: unknown): ValidationResult {
     s.cells.forEach(cl => {
       if (ids.has(cl.id)) errors.push(V.duplicate(cl.id)); ids.add(cl.id);
       if (cl.tech !== 'LTE' && cl.tech !== 'NR') errors.push(V.missing(`${cl.id}.tech`));
+      if (!PROFILE_IDS.includes(cl.profileId)) errors.push(V.badValue(`${cl.id}.profileId`));
+      else if (s.profiles?.[cl.profileId]?.tech !== cl.tech) errors.push(V.badValue(`${cl.id}.tech/profileId`));
+      if (!Number.isInteger(cl.floor) || !Number.isInteger(cl.zoneId)) errors.push(V.badValue(`${cl.id}.floor`));
+      if (cl.etaOverride !== undefined) num(cl.etaOverride, `${cl.id}.etaOverride`, 0, 30);
+      if (cl.manual !== undefined && typeof cl.manual !== 'boolean') errors.push(V.badValue(`${cl.id}.manual`));
       if (!s.profiles?.[cl.profileId]) errors.push(V.missing(`${cl.id}.profileId`));
       num(cl.power_W, `${cl.id}.power_W`, 0, 1000);
       num(cl.x, `${cl.id}.x`, 0, c.width_m); num(cl.y, `${cl.id}.y`, 0, c.height_m); num(cl.z, `${cl.id}.z`, -10, 200);

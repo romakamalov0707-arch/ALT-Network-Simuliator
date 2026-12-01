@@ -7,6 +7,7 @@ import { FormulaPanel } from './FormulaPanel';
 import { TECH_COLOR } from './colors';
 import { floorName, fmt, kk, pct, techLabel } from '../data/kk';
 import { SOURCES } from '../data/equipment';
+import { TERMS, TERM_ORDER } from '../data/glossary';
 import { buildPreset, DEFAULTS, makeIndoorCells, makeSiteCells, sitesCatalog } from '../model/scenarios';
 import { floorList } from '../model/geometry';
 import { validateScenario } from '../model/validation';
@@ -19,6 +20,7 @@ const NAV: { id: Panel; icon: string; label: string }[] = [
   { id: 'calc', icon: 'calc', label: kk.calculations },
   { id: 'compare', icon: 'compare', label: kk.compare },
   { id: 'settings', icon: 'settings', label: kk.settings },
+  { id: 'learn', icon: 'calc', label: 'Анықтамалық' },
   { id: 'about', icon: 'info', label: kk.about },
 ];
 
@@ -46,6 +48,7 @@ export function Drawer() {
         {ui.drawer === 'calc' && <FormulaPanel />}
         {ui.drawer === 'compare' && <ComparePanel />}
         {ui.drawer === 'settings' && <SettingsPanel />}
+        {ui.drawer === 'learn' && <LearnPanel />}
         {ui.drawer === 'about' && <AboutPanel />}
       </div>
     </aside>
@@ -57,7 +60,7 @@ function MapPanel() {
   return (
     <div className="panel-body">
       <Segmented label={kk.technology} value={ui.tech} onChange={v => setUi({ tech: v })} options={[{ value: 'LTE', label: '4G' }, { value: 'NR', label: '5G' }, { value: 'both', label: kk.both }]} />
-      <Segmented label={kk.coverage} value={ui.layer} onChange={v => setUi({ layer: v })} options={[{ value: 'rsrp', label: 'RSRP' }, { value: 'sinr', label: 'SINR' }, { value: 'pass', label: kk.coverage }]} />
+      <Segmented label={kk.coverage} value={ui.layer} onChange={v => setUi({ layer: v })} options={[{ value: 'pass', label: kk.coverage }, { value: 'rsrp', label: 'RSRP' }, { value: 'sinr', label: 'SINR' }, { value: 'load', label: kk.layerLoad }, { value: 'off', label: kk.layerOff }]} />
       <Toggle checked={ui.showBeams} onChange={v => setUi({ showBeams: v })} label={kk.showBeams} />
       <Toggle checked={ui.pointMode} onChange={v => setUi({ pointMode: v, editMode: false })} label={kk.inspectPoint} />
       <Toggle checked={ui.editMode} onChange={v => setUi({ editMode: v, pointMode: false })} label={kk.editPosition} />
@@ -289,71 +292,118 @@ function GeometryEditor({ scenario, onApply }: { scenario: Scenario; onApply: (s
   );
 }
 
-interface Snap { name: string; row: CompareRow; q: number }
+interface Snap { name: string; row: CompareRow }
 
 function ComparePanel() {
   const { scenario, compare, results } = useApp();
   const [qMode, setQMode] = useState<'own' | '1' | '0.5' | '0.25' | '0.1'>('own');
   const [rows, setRows] = useState<Snap[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [snaps, setSnaps] = useState<Snap[]>([]);
   const run = async () => {
-    setBusy(true);
+    setBusy(true); setErr(null);
     const names: PresetName[] = ['initial', 'expanded', 'optimizedCandidate'];
     const scs = names.map(n => {
       const p = buildPreset(n);
       return { ...p, load: scenario.load, q: qMode === 'own' ? p.q : Number(qMode) };
     });
-    const r = await compare(scs);
-    setRows(r.map((row, i) => ({ name: kk.presets[names[i]], row, q: scs[i].q })));
+    try {
+      const cur = { ...scenario, q: qMode === 'own' ? scenario.q : Number(qMode) };
+      const r = await compare([...scs, cur]);
+      setRows(r.map((row, i) => ({ name: i < names.length ? kk.presets[names[i]] : `${kk.current} (${scenario.preset === 'custom' ? kk.presets.custom : kk.presets[scenario.preset]})`, row })));
+    } catch (e) { setErr(String(e)); }
     setBusy(false);
   };
   const snapshot = () => {
-    if (!results) return;
+    if (!results || !results.capacity.balanced) return;
+    const b = results.capacity.balanced;
     setSnaps(s => [...s, {
-      name: `Сурет ${s.length + 1} (${kk.presets[scenario.preset as PresetName] ?? kk.presets.custom})`, q: scenario.q,
-      row: { coverage: { outdoor: results.coverage.outdoor, indoor: results.coverage.indoor }, capacity: results.capacity.byTech, deficits: results.capacity.deficits.length },
+      name: `Сурет ${s.length + 1}`,
+      row: {
+        coverage: { outdoor: results.coverage.outdoor, indoor: results.coverage.indoor }, capacity: results.capacity.byTech,
+        balanced: { LTE: b.byTech.LTE, NR: b.byTech.NR, problemFloors: b.problemFloors, problemPairs: b.problemPairs },
+        overloadedMax: (results.capacity.maxRsrp?.cells ?? []).filter(c => c.overloaded).length,
+        cells: scenario.cells.filter(c => c.enabled && c.power_W > 0).length, sites: scenario.sites.length,
+        q: scenario.q, beta: scenario.beta, deficits: results.capacity.deficits.length,
+      },
     }]);
   };
-  const cur = results ? { outdoor: results.coverage.outdoor.dl.any, indoor: results.coverage.indoor.dl.any } : null;
   const all = [...(rows ?? []), ...snaps];
   return (
     <div className="panel-body">
-      <p className="muted small">Әр сценарий бөлек есептеледі (суреттер ағымдағы өзгерістерден тәуелсіз сақталады). Мәндер есептеледі, кестеден алынбайды.</p>
+      <p className="muted small">Әр конфигурация бөлек толық есептеледі (радио + жүктемені теңестіру). Суреттер ағымдағы өзгерістерден тәуелсіз сақталады. Мәндер кестеден алынбайды.</p>
       <Segmented label="q" value={qMode} onChange={setQMode} options={[{ value: 'own', label: 'өз q' }, { value: '1', label: '1' }, { value: '0.5', label: '0,5' }, { value: '0.25', label: '0,25' }, { value: '0.1', label: '0,1' }]} />
       <div className="row-btns">
         <button className="btn sm primary" onClick={run} disabled={busy}>{busy ? kk.recalculating : 'Сценарийлерді есептеу'}</button>
         <button className="btn sm" onClick={snapshot} disabled={!results}>Ағымдағы күйді сақтау</button>
       </div>
+      {err && <Note tone="warn">{kk.calcError}: {err}</Note>}
       {all.length > 0 && (
         <div className="geo-wrap">
-          <table className="tbl small">
+          <table className="tbl small cmp">
             <thead>
-              <tr><th rowSpan={2}>Конфигурация</th><th rowSpan={2}>q</th><th colSpan={3}>{kk.outdoor}, %</th><th colSpan={3}>{kk.indoor}, %</th><th colSpan={2}>C, Мбит/с</th><th rowSpan={2}>{kk.deficit}</th></tr>
-              <tr><th>LTE</th><th>NR</th><th>Ортақ</th><th>LTE</th><th>NR</th><th>Ортақ</th><th>LTE</th><th>NR</th></tr>
+              <tr><th>Конфигурация</th>{all.map((s, i) => <th key={i}>{s.name}</th>)}</tr>
             </thead>
             <tbody>
-              {all.map((s, i) => {
-                const o = s.row.coverage.outdoor.dl, n = s.row.coverage.indoor.dl;
-                return (
-                  <tr key={i}>
-                    <td>{s.name}</td><td>{fmt(s.q, 2)}</td>
-                    <td>{fmt(o.LTE, 2)}</td><td>{fmt(o.NR, 2)}</td><td><b>{fmt(o.any, 2)}</b></td>
-                    <td>{fmt(n.LTE, 2)}</td><td>{fmt(n.NR, 2)}</td><td><b>{fmt(n.any, 2)}</b></td>
-                    <td>{fmt(s.row.capacity.LTE.available_Mbps, 0)}</td><td>{fmt(s.row.capacity.NR.available_Mbps, 2)}</td>
-                    <td>{s.row.deficits}</td>
-                  </tr>
-                );
-              })}
+              {([
+                ['q / β', (r: CompareRow) => `${fmt(r.q, 2)} / ${fmt(r.beta, 2)}`],
+                ['Алаңдар / ұяшықтар', (r: CompareRow) => `${r.sites} / ${r.cells}`],
+                [`${kk.outdoor}: LTE / NR`, (r: CompareRow) => `${fmt(r.coverage.outdoor.dl.LTE, 2)} / ${fmt(r.coverage.outdoor.dl.NR, 2)}`],
+                [`${kk.outdoor}: ортақ, %`, (r: CompareRow) => fmt(r.coverage.outdoor.dl.any, 2)],
+                [`${kk.indoor}: LTE / NR`, (r: CompareRow) => `${fmt(r.coverage.indoor.dl.LTE, 2)} / ${fmt(r.coverage.indoor.dl.NR, 2)}`],
+                [`${kk.indoor}: ортақ, %`, (r: CompareRow) => fmt(r.coverage.indoor.dl.any, 2)],
+                ['Номиналды C, Мбит/с', (r: CompareRow) => fmt(r.capacity.LTE.nominal_Mbps + r.capacity.NR.nominal_Mbps, 0)],
+                ['Өтелген / сұраныс', (r: CompareRow) => `${fmt(r.balanced.LTE.served_Mbps + r.balanced.NR.served_Mbps, 0)} / ${fmt(r.balanced.LTE.demand_Mbps + r.balanced.NR.demand_Mbps, 0)}`],
+                [kk.unserved, (r: CompareRow) => fmt(r.balanced.LTE.unserved_Mbps + r.balanced.NR.unserved_Mbps, 0)],
+                [kk.uncoveredDemand, (r: CompareRow) => fmt(r.balanced.LTE.uncovered_Mbps + r.balanced.NR.uncovered_Mbps, 1)],
+                ['Мәселелі қабаттар (жұптар)', (r: CompareRow) => `${r.balanced.problemFloors} (${r.balanced.problemPairs})`],
+                ['Артық жүктелген (ең күшті RSRP)', (r: CompareRow) => String(r.overloadedMax)],
+              ] as [string, (r: CompareRow) => string][]).map(([label, f]) => (
+                <tr key={label}><th>{label}</th>{all.map((s, i) => <td key={i}>{f(s.row)}</td>)}</tr>
+              ))}
             </tbody>
           </table>
         </div>
       )}
-      {cur && all.length > 0 && (
-        <p className="small">Ағымдағы сценарий: ашық {pct(cur.outdoor, 2)}, ішкі {pct(cur.indoor, 2)}. {all.map(s => `${s.name}: ${kk.ppDelta(fmt((cur.outdoor ?? 0) - (s.row.coverage.outdoor.dl.any ?? 0), 2, { sign: true }))} (ашық)`).join('; ')}</p>
-      )}
       <Note><b>Қорытынды:</b> станциялар көп болған сайын әрдайым жақсы емес; қамтуды, кедергілерді және өткізу қабілетін бір мезгілде тексеру керек. {kk.notReady}</Note>
       <Note tone="warn">{kk.qLimitation}</Note>
+    </div>
+  );
+}
+
+function LearnPanel() {
+  const [open, setOpen] = useState<string>('db');
+  return (
+    <div className="panel-body">
+      <p className="muted small">Негізгі ұғымдар қысқаша. Әр нысан бетінде «?» белгісі осы түсіндірмелерді нақты мәндермен көрсетеді.</p>
+      {TERM_ORDER.map(id => {
+        const t = TERMS[id];
+        return (
+          <details key={id} className="acc" open={open === id} onToggle={e => { if ((e.target as HTMLDetailsElement).open) setOpen(id); }}>
+            <summary>{t.title}</summary>
+            <div className="acc-body">
+              <p>{t.text}</p>
+              {t.example && <p className="muted">Мысал: {t.example}</p>}
+              {id === 'db' && <DbDemo />}
+            </div>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+/** дБм ↔ мВт ↔ Вт интерактивті аударма. */
+function DbDemo() {
+  const [dbm, setDbm] = useState(30);
+  const mw = Math.pow(10, dbm / 10);
+  return (
+    <div>
+      <NumberField label="P" unit="дБм" value={dbm} min={-130} max={60} step={1} digits={1} onChange={setDbm} />
+      <div className="kv"><span>мВт</span><b>{mw >= 0.001 ? fmt(mw, 3) : mw.toExponential(2).replace('.', ',')}</b></div>
+      <div className="kv"><span>Вт</span><b>{mw / 1000 >= 0.001 ? fmt(mw / 1000, 3) : (mw / 1000).toExponential(2).replace('.', ',')}</b></div>
+      <p className="muted small">Әр +10 дБ қуатты 10 есе, әр +3 дБ шамамен 2 есе арттырады.</p>
     </div>
   );
 }

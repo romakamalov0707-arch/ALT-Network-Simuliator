@@ -73,6 +73,38 @@ export function computePointResults(sc: Scenario, grid: Grid, tm: TechMatrix, te
   return { rsrp, sinr, ulSnr, serving, pass, ulPass };
 }
 
+/**
+ * Әр нүкте үшін RSRP және SINR талаптарына сай келетін ұяшықтар тізімі.
+ * SINR_c = S_c / (q·(ΣS − S_c) + N) әр ұяшық үшін жеке есептеледі. Тізім RSRP бойынша кему ретімен.
+ * SINR_c S_c бойынша монотонды өсетіндіктен, тізім бос болмауы тек ең күшті ұяшық өткенде ғана мүмкін —
+ * яғни қамту көрсеткіші (pass) мен кандидаттар тізімі әрқашан келісімді.
+ */
+export function computeCandidates(sc: Scenario, grid: Grid, tm: TechMatrix): import('./types').Candidates {
+  const n = grid.n, C = tm.cells.length;
+  const off = new Int32Array(n + 1);
+  if (C === 0) return { off, cell: new Int32Array(0) };
+  const noise_mW = dbmToMw(dlNoise_dBm(tm.cells[0].profile, sc.radio));
+  const th = sc.thresholds, q = sc.q;
+  const out: number[] = [];
+  const tmp: number[] = [];
+  const M = new Float64Array(C);
+  for (let i = 0; i < n; i++) {
+    let total = 0;
+    for (let c = 0; c < C; c++) { M[c] = Math.pow(10, tm.R[c][i] / 10); total += M[c]; }
+    tmp.length = 0;
+    for (let c = 0; c < C; c++) {
+      if (!(tm.R[c][i] >= th.rsrp_dBm)) continue;
+      const s = sinr_dB(M[c], total - M[c], q, noise_mW);
+      if (s >= th.sinr_dB) tmp.push(c);
+    }
+    tmp.sort((a, b) => tm.R[b][i] - tm.R[a][i] || a - b);
+    off[i] = out.length;
+    for (const c of tmp) out.push(c);
+  }
+  off[n] = out.length;
+  return { off, cell: Int32Array.from(out) };
+}
+
 interface Acc { area: number; lte: number; nr: number; any: number; rl: number; rn: number; ul: number; un: number }
 const newAcc = (): Acc => ({ area: 0, lte: 0, nr: 0, any: 0, rl: 0, rn: 0, ul: 0, un: 0 });
 

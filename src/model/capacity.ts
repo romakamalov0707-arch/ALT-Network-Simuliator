@@ -1,5 +1,6 @@
 // Жүктеме және өткізу қабілеті (ТЗ 1.4, 7, 8).
-import type { CapacityResults, CellLoad, FloorCapacity, Grid, Scenario, Tech, TechPointResults } from './types';
+import type { CapacityResults, FloorCapacity, Grid, Scenario, Tech, TechPointResults } from './types';
+import { computeAssignment, isProblemFloor, type TechInput } from './assignment';
 import { TECHS } from './types';
 import { cellCapacity_Mbps } from './radio';
 import { cellEta } from './scenarios';
@@ -35,7 +36,7 @@ export function cellCapacityFor(sc: Scenario, c: Scenario['cells'][number], beta
 
 const active = (c: Scenario['cells'][number]) => c.enabled && c.power_W > 0;
 
-export function computeCapacity(sc: Scenario, grid: Grid | null, pts: Record<Tech, TechPointResults> | null, cellIndex: Record<Tech, string[]> | null): CapacityResults {
+export function computeCapacity(sc: Scenario, grid: Grid | null, pts: Record<Tech, TechPointResults> | null, inputs: Record<Tech, TechInput> | null): CapacityResults {
   const { active: Nact, demand, plan } = demandSummary(sc);
   const shares = zoneShares(sc);
   const L = sc.load;
@@ -56,7 +57,7 @@ export function computeCapacity(sc: Scenario, grid: Grid | null, pts: Record<Tec
 
   const floors: FloorCapacity[] = [];
   const zones: FloorCapacity[] = [];
-  const deficits: FloorCapacity[] = [];
+  const planningDeficits: FloorCapacity[] = [];
   const byTech = {} as CapacityResults['byTech'];
 
   for (const t of TECHS) {
@@ -83,7 +84,7 @@ export function computeCapacity(sc: Scenario, grid: Grid | null, pts: Record<Tec
         deficit: d > avail + 1e-9,
       };
       floors.push(fc);
-      if (fc.deficit) deficits.push(fc);
+      if (fc.deficit) planningDeficits.push(fc);
       const z = zoneAgg.get(f.zoneId) ?? {
         zoneId: f.zoneId, floor: null, area_m2: 0, tech: t, activeUsers: 0, demandNoReserve_Mbps: 0, demand_Mbps: 0,
         cells: 0, available_Mbps: 0, headroom_Mbps: 0, loadPercent: null, vEst_Mbps: null, deficit: false,
@@ -111,38 +112,16 @@ export function computeCapacity(sc: Scenario, grid: Grid | null, pts: Record<Tec
     };
   }
 
-  // Қосымша режим: қызмет көрсететін сота бойынша жүктеме
-  const cellLoads: CellLoad[] = [];
-  const uncovered = { LTE: { users: 0, demand_Mbps: 0 }, NR: { users: 0, demand_Mbps: 0 } } as CapacityResults['uncovered'];
-  if (grid && pts && cellIndex) {
-    for (const t of TECHS) {
-      const ts = techShare(sc, t);
-      const ids = cellIndex[t];
-      const users = new Float64Array(ids.length);
-      const P = pts[t];
-      for (let i = 0; i < grid.n; i++) {
-        const z = grid.zone[i];
-        const za = zoneArea.get(z) ?? 0;
-        if (za <= 0) continue;
-        const u = Nact * (shares.get(z) ?? 0) * ts * grid.area[i] / za;
-        if (P.pass[i] && P.serving[i] >= 0) users[P.serving[i]] += u;
-        else uncovered[t].users += u;
-      }
-      uncovered[t].demand_Mbps = uncovered[t].users * L.targetMbps * (1 + L.reserve);
-      ids.forEach((id, k) => {
-        const c = sc.cells.find(x => x.id === id)!;
-        const cap = cellCapacityFor(sc, c);
-        const d = users[k] * L.targetMbps * (1 + L.reserve);
-        cellLoads.push({
-          cellId: id, tech: t, users: users[k], demand_Mbps: d, capacity_Mbps: cap,
-          loadPercent: cap > 0 ? 100 * d / cap : null,
-          perUser_Mbps: users[k] > 0 ? Math.min(L.targetMbps, cap / users[k]) : null,
-        });
-      });
-    }
+  // Нақты бөлу: ең күшті RSRP және жүктемені теңестіру режимдері (assignment.ts)
+  let balanced: CapacityResults['balanced'] = null, maxRsrp: CapacityResults['maxRsrp'] = null;
+  if (grid && inputs) {
+    const ts = { LTE: techShare(sc, 'LTE'), NR: techShare(sc, 'NR') };
+    maxRsrp = computeAssignment(sc, grid, inputs, 'maxRsrp', shares, zoneArea, ts);
+    balanced = computeAssignment(sc, grid, inputs, 'balanced', shares, zoneArea, ts, pts ?? undefined);
   }
-
-  return { activeUsers: Nact, demandNoReserve_Mbps: demand, demand_Mbps: plan, byTech, zones, floors, deficits, cellLoads, uncovered };
+  const deficits = balanced ? balanced.floors.filter(isProblemFloor) : [];
+  void L;
+  return { activeUsers: Nact, demandNoReserve_Mbps: demand, demand_Mbps: plan, byTech, zones, floors, planningDeficits, deficits, balanced, maxRsrp };
 }
 
 /** Салыстыру: 3 үш секторлы алаң (9 тәуелсіз сектор әр технологияда). */
