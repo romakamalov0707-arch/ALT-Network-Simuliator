@@ -109,6 +109,16 @@
 .cmp td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tbl th, .tbl td { overflow-wrap: anywhere; }
 
+/* Бекітілген карта: жылжыту/масштабтау жоқ, курсор қарапайым */
+.map-svg, .map-svg:active { cursor: default; }
+.mode-point .map-svg { cursor: crosshair; }
+.map-box { overflow: hidden; }
+@media (min-width: 861px) {
+  /* KPI жолағының биіктігі тұрақты — қайта есептеу кезінде карта жылжымайды */
+  .kpi-bar { height: 92px; overflow: hidden; align-items: stretch; }
+  .kpi-side { min-width: 170px; }
+}
+
 /* Жеңілдетілген нұсқа */
 .tb-toggle { padding: 0 6px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
 .tb-toggle .toggle { font-size: 13.5px; }

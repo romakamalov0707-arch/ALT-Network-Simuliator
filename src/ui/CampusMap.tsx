@@ -34,18 +34,18 @@ export function siteWedgePath(s: Site, H: number, r: number, half = 32.5): strin
 export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimmed, focusKey, onOpenBuilding, onOpenStation, onPickPoint }, ref) {
   const { scenario, results, grid, ui, update } = useApp();
   const W = scenario.campus.width_m, H = scenario.campus.height_m;
-  const full: VB = useMemo(() => ({ x: -5, y: -5, w: W + 15, h: H + 15 }), [W, H]);
+  // Карта бекітілген: аумақ + көшелер, экранға пропорциясы сақталып толық сыяды (xMidYMid meet)
+  const full: VB = useMemo(() => ({ x: -6, y: -4, w: W + 16, h: H + 14 }), [W, H]);
   const { vb, setVb, animateTo, current } = useViewBox(full);
   const { ref: boxRef, size } = useElementSize<HTMLDivElement>();
   const svgRef = useRef<SVGSVGElement>(null);
   const [tip, setTip] = useState<{ x: number; y: number; lines: string[] } | null>(null);
   const [drag, setDrag] = useState<{ siteId: string; x: number; y: number } | null>(null);
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const panStart = useRef<{ cx: number; cy: number; vb: VB; moved: boolean; pinch?: { d: number; vb: VB; mid: { x: number; y: number } } } | null>(null);
 
   useImperativeHandle(ref, () => ({
     zoomTo: (to, done) => animateTo(to, done),
-    getView: () => current.current,
+    // Қайту әрқашан бекітілген бастапқы көрініске
+    getView: () => full,
     setView: v => setVb(v),
     animateTo: (to, done) => animateTo(to, done),
     fit: () => animateTo(full),
@@ -60,38 +60,6 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
     return renderHeat(grid, results, ui.tech, ui.layer, scenario.thresholds.rsrp_dBm, 0, 0, { x: 0, y: 0, w: W, h: H }, 6);
   }, [grid, results, ui.tech, ui.layer, W, H, scenario.thresholds.rsrp_dBm]);
 
-  const zoomAt = (factor: number, cx?: number, cy?: number) => {
-    const v = current.current;
-    const nw = Math.min(420, Math.max(12, v.w * factor));
-    const k = nw / v.w;
-    const px = cx ?? v.x + v.w / 2, py = cy ?? v.y + v.h / 2;
-    setVb({ x: px - (px - v.x) * k, y: py - (py - v.y) * k, w: nw, h: v.h * k });
-  };
-
-  const onWheel = (e: React.WheelEvent) => {
-    if (!svgRef.current) return;
-    const p = clientToSvg(svgRef.current, e.clientX, e.clientY);
-    zoomAt(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y);
-  };
-  // Беттің айналуын болдырмау
-  useEffect(() => {
-    const el = svgRef.current;
-    if (!el) return;
-    const h = (e: WheelEvent) => e.preventDefault();
-    el.addEventListener('wheel', h, { passive: false });
-    return () => el.removeEventListener('wheel', h);
-  }, []);
-
-  const onBgDown = (e: React.PointerEvent) => {
-    (e.target as Element).setPointerCapture?.(e.pointerId);
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()];
-      panStart.current = { cx: 0, cy: 0, vb: current.current, moved: true, pinch: { d: Math.hypot(a.x - b.x, a.y - b.y), vb: current.current, mid: clientToSvg(svgRef.current!, (a.x + b.x) / 2, (a.y + b.y) / 2) } };
-    } else {
-      panStart.current = { cx: e.clientX, cy: e.clientY, vb: current.current, moved: false };
-    }
-  };
   const onBgMove = (e: React.PointerEvent) => {
     if (drag && svgRef.current) {
       const p = clientToSvg(svgRef.current, e.clientX, e.clientY);
@@ -100,42 +68,25 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
       setTip({ x: e.clientX - (boxRef.current?.getBoundingClientRect().left ?? 0) + 14, y: e.clientY - (boxRef.current?.getBoundingClientRect().top ?? 0) + 14, lines: [drag.siteId, `X ${fmt(x, 1)} м · Y ${fmt(y, 1)} м`] });
       return;
     }
-    if (!pointers.current.has(e.pointerId)) return;
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const st = panStart.current;
-    if (!st) return;
-    if (st.pinch && pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      const k = st.pinch.d / Math.max(1, d);
-      const v = st.pinch.vb, m = st.pinch.mid;
-      const nw = Math.min(420, Math.max(12, v.w * k)), kk2 = nw / v.w;
-      setVb({ x: m.x - (m.x - v.x) * kk2, y: m.y - (m.y - v.y) * kk2, w: nw, h: v.h * kk2 });
-      return;
-    }
-    const dx = e.clientX - st.cx, dy = e.clientY - st.cy;
-    if (Math.abs(dx) + Math.abs(dy) > 4) st.moved = true;
-    if (st.moved) setVb({ ...st.vb, x: st.vb.x - dx * u, y: st.vb.y - dy * u });
   };
-  const onBgUp = (e: React.PointerEvent) => {
+  const onBgUp = () => {
     if (drag) {
       const d = drag;
       setDrag(null); setTip(null);
       update(s => ({ ...s, sites: s.sites.map(x => x.id === d.siteId ? { ...x, x: d.x, y: d.y } : x) }));
       return;
     }
-    const st = panStart.current;
-    pointers.current.delete(e.pointerId);
-    if (pointers.current.size === 0) panStart.current = null;
-    if (st && !st.moved && !st.pinch && ui.pointMode && svgRef.current && grid) {
-      const p = clientToSvg(svgRef.current, e.clientX, e.clientY);
-      const x = p.x, y = H - p.y;
-      if (x < 0 || y < 0 || x > W || y > H) return;
-      const b = scenario.campus.buildings.find(bb => insideFootprint(bb, x, y));
-      if (b) { onOpenBuilding(b.id); return; }
-      const i = findPointIndex(grid, 0, 0, x, y);
-      if (i >= 0) onPickPoint({ x: grid.x[i], y: grid.y[i], z: grid.z[i], zoneId: 0, floor: 0 });
-    }
+  };
+  // Нүктені тексеру режимі: картаны басу (карта жылжымайды)
+  const onMapClick = (e: React.MouseEvent) => {
+    if (!ui.pointMode || !svgRef.current || !grid) return;
+    const p = clientToSvg(svgRef.current, e.clientX, e.clientY);
+    const x = p.x, y = H - p.y;
+    if (x < 0 || y < 0 || x > W || y > H) return;
+    const b = scenario.campus.buildings.find(bb => insideFootprint(bb, x, y));
+    if (b) { onOpenBuilding(b.id); return; }
+    const i = findPointIndex(grid, 0, 0, x, y);
+    if (i >= 0) onPickPoint({ x: grid.x[i], y: grid.y[i], z: grid.z[i], zoneId: 0, floor: 0 });
   };
 
   const showTip = (e: React.PointerEvent | React.MouseEvent, lines: string[]) => {
@@ -157,7 +108,7 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
   return (
     <div className={`map-box${ui.pointMode ? ' mode-point' : ''}${ui.editMode ? ' mode-edit' : ''}`} ref={boxRef}>
       <svg ref={svgRef} className="map-svg" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet"
-        onWheel={onWheel} onPointerDown={onBgDown} onPointerMove={onBgMove} onPointerUp={onBgUp} onPointerCancel={onBgUp}
+        onClick={onMapClick} onPointerMove={onBgMove} onPointerUp={onBgUp} onPointerCancel={onBgUp}
         onPointerLeave={() => !drag && setTip(null)} role="application" aria-label={kk.map}>
         <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="var(--bg)" />
         {/* Көшелер */}
@@ -178,7 +129,7 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
           return (
             <g key={b.id} className={`${dim('b' + b.id)} bld`} role="button" tabIndex={0} aria-label={`${label}. ${kk.indoorCoverage}: ${pct(cv)}`}
               onPointerDown={e => e.stopPropagation()}
-              onClick={() => onOpenBuilding(b.id)} onKeyDown={e => onKey(e, () => onOpenBuilding(b.id))}
+              onClick={e => { e.stopPropagation(); onOpenBuilding(b.id); }} onKeyDown={e => onKey(e, () => onOpenBuilding(b.id))}
               onPointerMove={e => showTip(e, [label, `${kk.indoorCoverage}: ${pct(cv)}`])} onPointerLeave={() => setTip(null)}>
               {b.basementRect && (b.basementRect.w !== b.w || b.basementRect.h !== b.h) && (
                 <rect x={b.basementRect.x} y={H - b.basementRect.y - b.basementRect.h} width={b.basementRect.w} height={b.basementRect.h}
@@ -214,9 +165,9 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
                   if (ui.editMode) { (e.target as Element).setPointerCapture?.(e.pointerId); setDrag({ siteId: s.id, x: s.x, y: s.y }); }
                 }}
                 onPointerMove={e => { if (drag) onBgMove(e); else showTip(e, [`${s.id} · ${kk.baseStation}`, `${on.join(' + ') || kk.disabled} · ${kk.azimuth} ${fmt(s.azimuth_deg, 1)}° · ${kk.tilt.toLowerCase()} ${fmt(s.tilt_deg, 1)}°`]); }}
-                onPointerUp={e => { if (drag) onBgUp(e); }}
+                onPointerUp={() => { if (drag) onBgUp(); }}
                 onPointerLeave={() => !drag && setTip(null)}
-                onClick={() => { if (!ui.editMode) onOpenStation(s.id); }} onKeyDown={e => onKey(e, () => onOpenStation(s.id))}>
+                onClick={e => { e.stopPropagation(); if (!ui.editMode) onOpenStation(s.id); }} onKeyDown={e => onKey(e, () => onOpenStation(s.id))}>
                 <circle cx={s.x} cy={H - s.y} r={Math.max(22 * u, r)} fill="transparent" />
                 <rect x={s.x - r} y={H - s.y - r} width={2 * r} height={2 * r} rx={r * 0.45} fill="#fff" stroke={on.length ? ACCENT : '#9AA7B5'} strokeWidth={2.2 * u} />
                 <g transform={`translate(${s.x - r * 0.7},${H - s.y - r * 0.7}) scale(${r * 1.4 / 24})`} fill="none" stroke={on.length ? ACCENT : '#9AA7B5'} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round">
@@ -238,19 +189,15 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
       {tip && <div className="tip" style={{ left: tip.x, top: tip.y }}>{tip.lines.map((l, i) => <div key={i} className={i === 0 ? 'tip-title' : ''}>{l}</div>)}</div>}
       {ui.pointMode && !dimmed && <div className="mode-hint">{kk.pointHint}</div>}
       {ui.editMode && !dimmed && <div className="mode-hint">{kk.editHint}</div>}
-      <MapButtons onZoom={f => zoomAt(f)} onFit={() => animateTo(full)} hidden={dimmed} />
+      <MapButtons hidden={dimmed} />
     </div>
   );
 });
 
-function MapButtons({ onZoom, onFit, hidden }: { onZoom: (f: number) => void; onFit: () => void; hidden: boolean }) {
+function MapButtons({ hidden }: { hidden: boolean }) {
   const { ui, setUi } = useApp();
   return (
     <div className={`map-ctrl ${hidden ? 'hide' : ''}`}>
-      <button className="icon-btn" onClick={() => onZoom(1 / 1.3)} title={kk.zoomIn} aria-label={kk.zoomIn}>+</button>
-      <button className="icon-btn" onClick={() => onZoom(1.3)} title={kk.zoomOut} aria-label={kk.zoomOut}>−</button>
-      <button className="icon-btn" onClick={onFit} title={kk.fitView} aria-label={kk.fitView}><Fit /></button>
-      <hr />
       <button className={`icon-btn ${ui.showBeams ? 'on' : ''}`} aria-pressed={ui.showBeams} onClick={() => setUi({ showBeams: !ui.showBeams })} title={kk.showBeams} aria-label={kk.showBeams}><Beam /></button>
       <button className={`icon-btn ${ui.pointMode ? 'on' : ''}`} aria-pressed={ui.pointMode} onClick={() => setUi({ pointMode: !ui.pointMode, editMode: false })} title={kk.inspectPoint} aria-label={kk.inspectPoint}><Cross /></button>
       <button className={`icon-btn ${ui.editMode ? 'on' : ''}`} aria-pressed={ui.editMode} onClick={() => setUi({ editMode: !ui.editMode, pointMode: false })} title={kk.editPosition} aria-label={kk.editPosition}><Move /></button>
@@ -258,8 +205,8 @@ function MapButtons({ onZoom, onFit, hidden }: { onZoom: (f: number) => void; on
   );
 }
 const sv = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const };
-const Fit = () => <svg {...sv}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>;
 const Beam = () => <svg {...sv}><path d="M12 20l-7-14a12 12 0 0 1 14 0z" /></svg>;
 const Cross = () => <svg {...sv}><circle cx="12" cy="12" r="3" /><path d="M12 2v5M12 17v5M2 12h5M17 12h5" /></svg>;
-const Move = () => <svg {...sv}><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>;
+// Станцияны жылжыту режимі (картаны емес): қарындаш белгісі
+const Move = () => <svg {...sv}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>;
 
