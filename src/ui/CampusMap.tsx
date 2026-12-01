@@ -57,8 +57,8 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
 
   const heat = useMemo(() => {
     if (!grid || !results) return '';
-    return renderHeat(grid, results, ui.tech, ui.layer, 0, 0, { x: 0, y: 0, w: W, h: H }, 6);
-  }, [grid, results, ui.tech, ui.layer, W, H]);
+    return renderHeat(grid, results, ui.tech, ui.layer, scenario.thresholds.rsrp_dBm, 0, 0, { x: 0, y: 0, w: W, h: H }, 6);
+  }, [grid, results, ui.tech, ui.layer, W, H, scenario.thresholds.rsrp_dBm]);
 
   const zoomAt = (factor: number, cx?: number, cy?: number) => {
     const v = current.current;
@@ -144,7 +144,7 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
     setTip({ x: Math.min(e.clientX - r.left + 14, r.width - 220), y: e.clientY - r.top + 14, lines });
   };
 
-  const covKey = ui.tech === 'both' ? 'any' : ui.tech;
+  const covKey: 'LTE' | 'NR' | 'any' = ui.tech === 'both' ? 'any' : ui.tech;
   const scaleBar = useMemo(() => {
     const target = 90 * u;
     const nice = [2, 5, 10, 20, 25, 50, 100, 200].find(n => n >= target * 0.6) ?? 200;
@@ -172,7 +172,7 @@ export const CampusMap = forwardRef<MapHandle, Props>(function CampusMap({ dimme
         {/* Блоктар */}
         {scenario.campus.buildings.map(b => {
           const zm = results?.coverage.zones.find(z => z.zoneId === b.id);
-          const cv = zm ? (zm.dl as any)[covKey] as number | null : null;
+          const cv = zm ? zm.rsrpOnly[covKey] : null;
           const label = `${zoneName(b.id)}: ${b.floors} ${kk.floor.toLowerCase()}${b.basement ? ' + ' + kk.basement.toLowerCase() : ''}`;
           const fs = Math.min(b.w, b.h) * 0.32;
           return (

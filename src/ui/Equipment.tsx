@@ -1,6 +1,6 @@
 // Жабдық суреттері/сызбалары, интерактивті архитектура және термин түсіндірмелері.
 import React, { useEffect, useRef, useState } from 'react';
-import { archNodes, type EquipmentImage, type EquipmentInfo } from '../data/equipment';
+import type { EquipmentImage, EquipmentInfo } from '../data/equipment';
 import { TERMS } from '../data/glossary';
 import { TECH_COLOR } from './colors';
 import { kk } from '../data/kk';
@@ -63,55 +63,19 @@ export function EquipmentVisual({ info, tech, active }: { info: EquipmentInfo; t
   );
 }
 
-/** Жабдық сипаттамасы: өндіруші деректері мен модель жорамалдары бөлек. */
+/** Жабдық сипаттамасы: мақсаты, принципі, негізгі сипаттамалары, таңдау себебі. */
 export function EquipmentFacts({ info }: { info: EquipmentInfo }) {
   return (
     <div className="facts">
       <section><h5>Мақсаты</h5><p>{info.purpose}</p></section>
       <section><h5>Жұмыс принципі</h5><p>{info.principle}</p></section>
-      <section className="facts-cols">
-        <div><h5>Өндіруші деректері</h5><ul>{info.vendorSpecs.map(s => <li key={s}>{s}</li>)}</ul></div>
-        <div className="model"><h5>Модельдегі шартты мәндер</h5><ul>{info.modelParams.map(s => <li key={s}>{s}</li>)}</ul></div>
-      </section>
+      <section><h5>Негізгі сипаттамалары (өндіруші)</h5><ul>{info.vendorSpecs.map(s => <li key={s}>{s}</li>)}</ul></section>
       <section><h5>Неліктен таңдалды</h5><p>{info.why}</p></section>
-      <section><h5>Баламалар және неге бас тартылды</h5><p><b>{info.alternative}</b> {info.rejectReason}</p></section>
-      <p className="muted small">Дереккөздер: {info.sources.join('; ')}.</p>
-    </div>
-  );
-}
-
-/** Интерактивті логикалық архитектура: түйінді басу — түсіндірме; деректер пакеттерінің шартты анимациясы. */
-export function ArchDiagram({ tech, kind }: { tech: 'LTE' | 'NR'; kind: 'indoor' | 'outdoor' }) {
-  const nodes = archNodes(tech, kind);
-  const [sel, setSel] = useState(nodes[1].id);
-  const cur = nodes.find(n => n.id === sel) ?? nodes[0];
-  const W = nodes.length * 96;
-  return (
-    <div className="arch">
-      <svg viewBox={`0 0 ${W} 74`} className="arch-svg" role="group" aria-label="Желі архитектурасы">
-        <line x1={44} y1={36} x2={W - 52} y2={36} stroke="#C9D5E2" strokeWidth={2} />
-        {[0, 1, 2].map(k => (
-          <circle key={k} r={4} fill={TECH_COLOR[tech]} className="packet">
-            <animate attributeName="cx" values={`44;${W - 52};44`} dur="4.5s" begin={`${k * 1.5}s`} repeatCount="indefinite" />
-            <animate attributeName="cy" values="36;36;36" dur="4.5s" repeatCount="indefinite" />
-          </circle>
-        ))}
-        {nodes.map((n, i) => (
-          <g key={n.id} role="button" tabIndex={0} aria-pressed={sel === n.id} className="arch-node" onClick={() => setSel(n.id)}
-            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(n.id); } }}>
-            <rect x={i * 96 + 4} y={14} width={80} height={44} rx={10} fill={sel === n.id ? '#155BB8' : '#fff'} stroke={sel === n.id ? '#155BB8' : '#C9D5E2'} strokeWidth={1.5} />
-            <text x={i * 96 + 44} y={40} textAnchor="middle" fontSize={11} fontWeight={600} fill={sel === n.id ? '#fff' : '#10243A'}>{n.label}</text>
-          </g>
-        ))}
-      </svg>
-      <div className="arch-info" aria-live="polite">
-        <b>{cur.label}</b>
-        <div><span className="muted">Бұл не: </span>{cur.what}</div>
-        <div><span className="muted">Не үшін: </span>{cur.purpose}</div>
-        <div><span className="muted">Функциялары: </span>{cur.functions}</div>
-        <div><span className="muted">Көршілермен байланысы: </span>{cur.neighbors}</div>
-      </div>
-      <p className="muted small">Логикалық архитектура: университеттің нақты кабель трассасы немесе жабдық тізімі емес. Пакеттер анимациясы шартты.{tech === 'NR' ? ' 5G үшін SA (Standalone) режимі шартты түрде қабылданған.' : ''}</p>
+      <details className="facts-more">
+        <summary>Модельде қабылданған шартты мәндер</summary>
+        <ul>{info.modelParams.map(s => <li key={s}>{s}</li>)}</ul>
+        <p className="muted small">Дереккөздер: {info.sources.join('; ')}.</p>
+      </details>
     </div>
   );
 }

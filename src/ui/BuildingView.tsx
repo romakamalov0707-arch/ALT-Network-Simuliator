@@ -1,12 +1,12 @@
-// Корпус фокусы: шартты қабат жоспары, этаж таңдау, Dot түйіндері (ТЗ 11.3).
+// Корпус: қабаттар, ішкі радиомодульдердің орны және қамту.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from './store';
 import { clientToSvg, useElementSize, useViewBox, type VB } from './useViewBox';
 import { renderHeat } from './heat';
 import { TECH_COLOR } from './colors';
-import { Accordion, Badge, Note, Segmented, Stat } from './common';
+import { Accordion, Note, Segmented, Stat } from './common';
 import { LayerLegend } from './Legend';
-import { floorName, fmt, kk, mbps, pct, techLabel } from '../data/kk';
+import { floorName, fmt, kk, pct, techLabel } from '../data/kk';
 import { findPointIndex, floorList, floorRect } from '../model/geometry';
 import { autoPlaceFloor, setFloorCount } from '../model/scenarios';
 import type { Building, Cell, Tech } from '../model/types';
@@ -18,7 +18,7 @@ export function floorPlanVB(b: Building, floor: number, H: number): VB {
   return { x: r.x - pad, y: H - r.y - r.h - pad, w: r.w + 2 * pad, h: r.h + 2 * pad };
 }
 
-/** Қабырғалар сызбасы (ТЗ 1.3 бойынша, obstacles.ts-пен бірдей). */
+/** Шартты қабырғалар: дәліз және көлденең қабырғалар (есептеудегімен бірдей). */
 export function FloorWalls({ b, floor, H, corridor, fractions, u }: { b: Building; floor: number; H: number; corridor: number; fractions: number[]; u: number }) {
   const r = floorRect(b, floor);
   const half = corridor / 2;
@@ -61,14 +61,14 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
   const { ref: boxRef, size } = useElementSize<HTMLDivElement>();
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
-  const [askAuto, setAskAuto] = useState<Tech | null>(null);
   const wasActive = useRef(active);
+  const th = scenario.thresholds.rsrp_dBm;
 
   useEffect(() => {
     setVb(home);
     document.querySelector<HTMLElement>('.layer.active .floor-btn.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [block, floor]); // eslint-disable-line
-  // Dot фокусынан қайтқанда — кері анимация
+  // Радиомодуль бетінен қайтқанда — кері анимация
   useEffect(() => {
     if (active && !wasActive.current) animateTo(home);
     wasActive.current = active;
@@ -77,19 +77,19 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
   const ppu = Math.min(size.w / vb.w, size.h / vb.h) || 1;
   const u = 1 / ppu;
   const r = floorRect(b, floor);
-  const heat = useMemo(() => (grid && results ? renderHeat(grid, results, ui.tech, ui.layer, block, floor, r, 8) : ''),
-    [grid, results, ui.tech, ui.layer, block, floor, r.x, r.y, r.w, r.h]); // eslint-disable-line
+  const heat = useMemo(() => (grid && results ? renderHeat(grid, results, ui.tech, ui.layer, th, block, floor, r, 8) : ''),
+    [grid, results, ui.tech, ui.layer, th, block, floor, r.x, r.y, r.w, r.h]); // eslint-disable-line
 
   const floorCells = scenario.cells.filter(c => !c.siteId && c.zoneId === block && c.floor === floor);
   const groups = groupDots(drag ? floorCells.map(c => (c.id === drag.id ? { ...c, x: drag.x, y: drag.y } : c)) : floorCells);
   const fm = results?.coverage.floors.find(f => f.zoneId === block && f.floor === floor);
-  const cap = (t: Tech) => results?.capacity.floors.find(f => f.zoneId === block && f.floor === floor && f.tech === t);
+  const zm = results?.coverage.zones.find(z => z.zoneId === block);
+  const target = scenario.thresholds.indoorCoverage * 100;
 
   const openDot = (c: Cell) => {
     const pad = 6;
     animateTo({ x: c.x - pad, y: H - c.y - pad, w: 2 * pad, h: 2 * pad }, () => pushFocus({ kind: 'dot', cellId: c.id, block, floor }));
   };
-
   const onPlanClick = (e: React.MouseEvent) => {
     if (!ui.pointMode || !svgRef.current || !grid) return;
     const p = clientToSvg(svgRef.current, e.clientX, e.clientY);
@@ -98,7 +98,6 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
     const i = findPointIndex(grid, block, floor, x, y);
     if (i >= 0) pushFocus({ kind: 'point', tech: ui.tech === 'NR' ? 'NR' : 'LTE', point: { x: grid.x[i], y: grid.y[i], z: grid.z[i], zoneId: block, floor } });
   };
-
   const onMove = (e: React.PointerEvent) => {
     if (!drag || !svgRef.current) return;
     const p = clientToSvg(svgRef.current, e.clientX, e.clientY);
@@ -109,27 +108,25 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
     const d = drag; setDrag(null);
     const g = groups.find(gg => gg.cells.some(c => c.id === d.id));
     const ids = new Set(g ? g.cells.map(c => c.id) : [d.id]);
-    update(s => ({ ...s, cells: s.cells.map(c => ids.has(c.id) ? { ...c, x: d.x, y: d.y, manual: true } : c) }));
+    update(s => ({ ...s, cells: s.cells.map(c => (ids.has(c.id) ? { ...c, x: d.x, y: d.y, manual: true } : c)) }));
   };
-
   const changeCount = (t: Tech, delta: number) => {
     const n = floorCells.filter(c => c.tech === t).length + delta;
-    if (n < 0 || n > 8) return;
-    update(s => setFloorCount(s, block, floor, t, n));
-    setAskAuto(t);
+    if (n < 0 || n > 6) return;
+    update(s => autoPlaceFloor(setFloorCount(s, block, floor, t, n), block, floor, t));
   };
+  const cov = (m?: typeof fm) => (m ? (ui.tech === 'both' ? m.rsrpOnly.any : m.rsrpOnly[ui.tech]) : null);
 
   return (
     <div className="focus-view" aria-hidden={!active}>
       <ViewHeader title={`${block}-${kk.block.toLowerCase()}`} subtitle={`${b.floors} ${kk.floor.toLowerCase()}${b.basement ? ' + ' + kk.basement.toLowerCase() : ''} · ${floorName(floor)}`}>
         <Segmented label={kk.technology} small value={ui.tech} onChange={v => setUi({ tech: v })} options={[{ value: 'LTE', label: '4G' }, { value: 'NR', label: '5G' }, { value: 'both', label: kk.both }]} />
-        <Segmented label={kk.coverage} small value={ui.layer} onChange={v => setUi({ layer: v })} options={[{ value: 'rsrp', label: 'RSRP' }, { value: 'sinr', label: 'SINR' }, { value: 'pass', label: kk.coverage }]} />
+        <Segmented label="Карта қабаты" small value={ui.layer} onChange={v => setUi({ layer: v })} options={[{ value: 'rsrp', label: 'Сигнал қуаты' }, { value: 'pass', label: kk.coverage }, { value: 'off', label: kk.layerOff }]} />
       </ViewHeader>
       <div className="bv-body">
         <nav className="floor-sel" aria-label={kk.floor}>
           {[...floors].reverse().map(k => {
-            const m = results?.coverage.floors.find(f => f.zoneId === block && f.floor === k);
-            const v = m ? (ui.tech === 'both' ? m.dl.any : m.dl[ui.tech]) : null;
+            const v = cov(results?.coverage.floors.find(f => f.zoneId === block && f.floor === k));
             return (
               <button key={k} className={`floor-btn ${k === floor ? 'on' : ''} ${k === 0 ? 'bsm' : ''}`} aria-current={k === floor}
                 onClick={() => replaceTop({ kind: 'building', block, floor: k })}>
@@ -141,9 +138,9 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
         </nav>
         <div className={`plan-box ${ui.pointMode ? 'mode-point' : ''}`} ref={boxRef}>
           <svg ref={svgRef} className="plan-svg" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet"
-            onClick={onPlanClick} onPointerMove={onMove} onPointerUp={onUp} role="img" aria-label={`${kk.schematicPlan}: ${block}-${kk.block.toLowerCase()}, ${floorName(floor)}`}>
+            onClick={onPlanClick} onPointerMove={onMove} onPointerUp={onUp} role="img" aria-label={`${kk.schematicPlan}: ${block}-блок, ${floorName(floor)}`}>
             <rect x={r.x} y={H - r.y - r.h} width={r.w} height={r.h} fill="var(--surface-2)" />
-            {heat && <image href={heat} x={r.x} y={H - r.y - r.h} width={r.w} height={r.h} preserveAspectRatio="none" opacity={0.85} style={{ imageRendering: 'pixelated' }} />}
+            {heat && <image href={heat} x={r.x} y={H - r.y - r.h} width={r.w} height={r.h} preserveAspectRatio="none" opacity={0.75} style={{ imageRendering: 'pixelated' }} />}
             <FloorWalls b={b} floor={floor} H={H} corridor={scenario.campus.corridorWidth_m} fractions={scenario.campus.partitionFractions} u={u} />
             {groups.map(g => {
               const rr = Math.max(13 * u, 0.6);
@@ -153,28 +150,24 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
               const off = g.cells.every(c => !c.enabled || c.power_W <= 0);
               const cx = g.x, cy = H - g.y;
               return (
-                <g key={g.key} className={`dot ${off ? 'off' : ''}`} role="button" tabIndex={0}
-                  aria-label={`${g.cells.map(c => c.id).join(', ')}`}
+                <g key={g.key} className={`dot ${off ? 'off' : ''}`} role="button" tabIndex={0} aria-label={g.cells.map(c => c.id).join(', ')}
                   onPointerDown={e => { e.stopPropagation(); if (ui.editMode) { (e.target as Element).setPointerCapture?.(e.pointerId); setDrag({ id: primary.id, x: g.x, y: g.y }); } }}
                   onClick={e => { e.stopPropagation(); if (!ui.editMode) openDot(primary); }}
                   onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDot(primary); } }}>
                   <circle cx={cx} cy={cy} r={Math.max(22 * u, rr)} fill="transparent" />
                   {both ? (
                     <>
-                      <path d={`M${cx},${cy - rr} A${rr},${rr} 0 0 0 ${cx},${cy + rr} Z`} fill={TECH_COLOR.LTE} opacity={ui.tech === 'NR' ? 0.35 : 1} />
-                      <path d={`M${cx},${cy - rr} A${rr},${rr} 0 0 1 ${cx},${cy + rr} Z`} fill={TECH_COLOR.NR} opacity={ui.tech === 'LTE' ? 0.35 : 1} />
+                      <path d={`M${cx},${cy - rr} A${rr},${rr} 0 0 0 ${cx},${cy + rr} Z`} fill={TECH_COLOR.LTE} />
+                      <path d={`M${cx},${cy - rr} A${rr},${rr} 0 0 1 ${cx},${cy + rr} Z`} fill={TECH_COLOR.NR} />
                     </>
-                  ) : (
-                    <circle cx={cx} cy={cy} r={rr} fill={TECH_COLOR[techs[0]]} opacity={ui.tech !== 'both' && ui.tech !== techs[0] ? 0.35 : 1} />
-                  )}
+                  ) : <circle cx={cx} cy={cy} r={rr} fill={TECH_COLOR[techs[0]]} />}
                   <circle cx={cx} cy={cy} r={rr} fill="none" stroke="#fff" strokeWidth={2.5 * u} />
                   <circle cx={cx} cy={cy} r={rr * 0.32} fill="#fff" />
-                  {g.cells.some(c => c.manual) && <circle cx={cx + rr} cy={cy - rr} r={3.5 * u} fill="#E19A57" />}
                 </g>
               );
             })}
           </svg>
-          <div className="plan-tag">{kk.schematicPlan}</div>
+          <div className="plan-tag">{kk.schematicPlan} — ALT-тың нақты сызбасы емес</div>
           {ui.pointMode && <div className="mode-hint">{kk.pointHint}</div>}
           <div className="plan-tools">
             <button className={`chip ${ui.pointMode ? 'on' : ''}`} aria-pressed={ui.pointMode} onClick={() => setUi({ pointMode: !ui.pointMode, editMode: false })}>{kk.inspectPoint}</button>
@@ -184,57 +177,47 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
         </div>
         <aside className="side">
           <h3>{floorName(floor)}</h3>
-          <FloorDiagnosis block={block} floor={floor} onAdd={t => { changeCount(t, +1); update(s => autoPlaceFloor(s, block, floor, t)); setAskAuto(null); }} />
           <div className="stats3">
-            <Stat label="4G LTE" value={pct(fm?.dl.LTE)} tone={tone(fm?.dl.LTE, scenario.thresholds.indoorCoverage)} />
-            <Stat label="5G NR" value={pct(fm?.dl.NR)} tone={tone(fm?.dl.NR, scenario.thresholds.indoorCoverage)} />
-            <Stat label={kk.both} value={pct(fm?.dl.any)} tone={tone(fm?.dl.any, scenario.thresholds.indoorCoverage)} />
+            <Stat label="4G" value={pct(fm?.rsrpOnly.LTE)} tone={tone(fm?.rsrpOnly.LTE, target)} />
+            <Stat label="5G" value={pct(fm?.rsrpOnly.NR)} tone={tone(fm?.rsrpOnly.NR, target)} />
+            <Stat label={kk.both} value={pct(fm?.rsrpOnly.any)} tone={tone(fm?.rsrpOnly.any, target)} />
           </div>
-          <div className="muted small">{kk.coverage}: RSRP ≥ {scenario.thresholds.rsrp_dBm} дБм және SINR ≥ {scenario.thresholds.sinr_dB} дБ · {fmt(fm?.area_m2, 0)} м²</div>
+          <p className="muted small">Қамту: RSRP ≥ {fmt(th, 0)} дБм болатын қабат ауданының үлесі ({fmt(fm?.area_m2, 0)} м²). Бүкіл блок бойынша: {pct(cov(zm))}.</p>
+          <h4>Ішкі радиомодульдер</h4>
           {(['LTE', 'NR'] as Tech[]).map(t => {
-            const c = cap(t);
-            const n = floorCells.filter(x => x.tech === t).length;
+            const list = floorCells.filter(x => x.tech === t);
             return (
               <div key={t} className="tech-card" style={{ borderLeftColor: TECH_COLOR[t] }}>
                 <div className="tc-head">
                   <b>{techLabel(t)}</b>
                   <span className="counter">
-                    <button className="icon-btn sm" onClick={() => changeCount(t, -1)} aria-label={`${kk.removeCell} ${t}`} disabled={n === 0}>−</button>
-                    <span aria-live="polite">{n} {kk.cell.toLowerCase()}</span>
-                    <button className="icon-btn sm" onClick={() => changeCount(t, +1)} aria-label={`${kk.addCell} ${t}`} disabled={n >= 8}>+</button>
+                    <button className="icon-btn sm" onClick={() => changeCount(t, -1)} aria-label={`${kk.removeCell} ${t}`} disabled={list.length === 0}>−</button>
+                    <span aria-live="polite">{list.length}</span>
+                    <button className="icon-btn sm" onClick={() => changeCount(t, +1)} aria-label={`${kk.addCell} ${t}`} disabled={list.length >= 6}>+</button>
                   </span>
                 </div>
-                <div className="kv"><span>{kk.required}</span><b>{mbps(c?.demand_Mbps, 2)}</b></div>
-                <div className="kv"><span>{kk.available}</span><b>{mbps(c?.available_Mbps, 2)}</b></div>
-                <div className="kv"><span>{kk.activeUsers}</span><b>{fmt(c?.activeUsers, 1)}</b></div>
-                <div className="kv"><span>{kk.load}</span><b>{c?.loadPercent == null ? (c && c.demand_Mbps > 0 ? kk.deficit : kk.noLoad) : `${fmt(c.loadPercent, 1)}%`}</b></div>
-                <Badge ok={c ? !c.deficit : null} yes={kk.sufficient} no={kk.deficit} />
+                <div className="eq-cells">
+                  {list.map(c => (
+                    <button key={c.id} className="link-btn" onClick={() => openDot(c)}>{c.id}{c.enabled ? '' : ` (${kk.disabled.toLowerCase()})`}</button>
+                  ))}
+                  {list.length === 0 && <span className="muted small">жоқ</span>}
+                </div>
               </div>
             );
           })}
-          {askAuto && (
-            <Note>
-              {kk.autoPlaceHint}
-              <div className="row-btns">
-                <button className="btn sm primary" onClick={() => { update(s => autoPlaceFloor(s, block, floor, askAuto)); setAskAuto(null); }}>{kk.autoPlace}</button>
-                <button className="btn sm" onClick={() => setAskAuto(null)}>{kk.cancel}</button>
-              </div>
-            </Note>
-          )}
+          <p className="muted small">Радиомодульді басу — оның беті ашылады. «{kk.editPosition}» режимінде оны жоспарда сүйреп жылжытуға болады.</p>
           {floor === 0 && <Note tone="warn">{kk.soilWarning}</Note>}
-          <Accordion title={kk.floorTable}>
+          <Accordion title="Барлық қабаттар бойынша қамту">
             <table className="tbl">
-              <thead><tr><th>{kk.floor}</th><th>LTE</th><th>NR</th><th>{kk.both}</th><th>{kk.cells}</th><th>{kk.capacity}</th></tr></thead>
+              <thead><tr><th>{kk.floor}</th><th>4G</th><th>5G</th><th>{kk.both}</th><th>Модульдер</th></tr></thead>
               <tbody>
                 {[...floors].reverse().map(k => {
                   const m = results?.coverage.floors.find(f => f.zoneId === block && f.floor === k);
-                  const cl = scenario.cells.filter(c => !c.siteId && c.zoneId === block && c.floor === k && c.enabled && c.power_W > 0);
-                  const def = results?.capacity.floors.filter(f => f.zoneId === block && f.floor === k && f.deficit).map(f => f.tech) ?? [];
+                  const cl = scenario.cells.filter(c => !c.siteId && c.zoneId === block && c.floor === k && c.enabled);
                   return (
-                    <tr key={k} className={k === floor ? 'cur' : ''} onClick={() => replaceTop({ kind: 'building', block, floor: k })}>
-                      <td>{k === 0 ? kk.basement : k}</td><td>{pct(m?.dl.LTE)}</td><td>{pct(m?.dl.NR)}</td><td>{pct(m?.dl.any)}</td>
+                    <tr key={k} className={`clickable ${k === floor ? 'cur' : ''}`} onClick={() => replaceTop({ kind: 'building', block, floor: k })}>
+                      <td>{k === 0 ? kk.basement : k}</td><td>{pct(m?.rsrpOnly.LTE)}</td><td>{pct(m?.rsrpOnly.NR)}</td><td>{pct(m?.rsrpOnly.any)}</td>
                       <td>{cl.filter(c => c.tech === 'LTE').length}/{cl.filter(c => c.tech === 'NR').length}</td>
-                      <td>{def.length ? <span className="txt-bad">{kk.deficit}: {def.join(', ')}</span> : <span className="txt-ok">{kk.sufficient}</span>}</td>
                     </tr>
                   );
                 })}
@@ -249,38 +232,5 @@ export function BuildingView({ block, floor, active }: { block: number; floor: n
 
 export function tone(v: number | null | undefined, target: number): 'ok' | 'bad' | 'none' {
   if (v === null || v === undefined) return 'none';
-  return v >= target * 100 - 1e-9 ? 'ok' : 'bad';
-}
-
-/** Қабаттың ағымдағы мәселесі және ықтимал шешімі (нақты есептеу нәтижелерінен). */
-function FloorDiagnosis({ block, floor, onAdd }: { block: number; floor: number; onAdd: (t: Tech) => void }) {
-  const { results, scenario } = useApp();
-  if (!results) return null;
-  const fm = results.coverage.floors.find(f => f.zoneId === block && f.floor === floor);
-  const target = scenario.thresholds.indoorCoverage * 100;
-  const items: { tone: 'bad' | 'warn'; text: string; fix?: string; tech?: Tech }[] = [];
-  if (fm && (fm.dl.any ?? 0) < target) {
-    items.push({ tone: 'bad', text: `Қамту ${pct(fm.dl.any)} < ${fmt(target, 0)}% (LTE ${pct(fm.dl.LTE)}, NR ${pct(fm.dl.NR)}).`, fix: 'Шешім: Dot-тарды әлсіз аймаққа жылжыту, ұяшық қосу немесе сыртқы станциялардың кедергісін азайту (қуат/еңкею).' });
-  }
-  for (const t of ['LTE', 'NR'] as Tech[]) {
-    const f = results.capacity.balanced?.floors.find(x => x.zoneId === block && x.floor === floor && x.tech === t);
-    if (!f) continue;
-    if (f.unserved_Mbps > Math.max(0.5, 0.01 * f.demand_Mbps)) {
-      items.push({ tone: 'bad', tech: t, text: `${t}: ${fmt(f.unserved_Mbps, 1)} / ${fmt(f.demand_Mbps, 1)} Мбит/с өтелмеді — ұяшықтардың сыйымдылығы жетпейді.`, fix: `Шешім: тағы бір ${t} ұяшығын қосу немесе пайдаланушыларды «ұрлайтын» сыртқы ұяшықтың қуатын азайту.` });
-    } else if (f.planShortfall_Mbps > 0.5) {
-      items.push({ tone: 'warn', text: `${t}: сұраныс өтеледі, бірақ (1+r) қоры үшін ${fmt(f.planShortfall_Mbps, 1)} Мбит/с жетпейді.` });
-    }
-  }
-  if (items.length === 0) return <div className="diag ok">✓ Бұл қабатта қамту мен сыйымдылық талапқа сай.</div>;
-  return (
-    <div className="diag">
-      {items.map((it, i) => (
-        <div key={i} className={`diag-item ${it.tone}`}>
-          <b>{it.tone === 'bad' ? 'Мәселе' : 'Ескерту'}:</b> {it.text}
-          {it.fix && <div className="muted small">{it.fix}</div>}
-          {it.tech && <button className="btn sm" onClick={() => onAdd(it.tech!)}>+ {it.tech} ұяшығын қосу және орналастыру</button>}
-        </div>
-      ))}
-    </div>
-  );
+  return v >= target - 1e-9 ? 'ok' : 'bad';
 }

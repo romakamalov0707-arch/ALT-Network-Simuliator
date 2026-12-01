@@ -56,7 +56,6 @@ describe('q, β, табалдырық, өшіру', () => {
     expect(r2.coverage.indoor.dl.LTE!).toBeGreaterThan(r1.coverage.indoor.dl.LTE!);
     expect(Array.from(r3.points.NR.sinr)).toEqual(Array.from(r1.points.NR.sinr));
     expect(r3.capacity.byTech.NR.available_Mbps).toBeCloseTo(r1.capacity.byTech.NR.available_Mbps / 2, 6);
-    expect(r2.warnings.map(w => w.code)).toContain('qBeta');
   });
   it('пайдаланушылар саны RSRP-ке әсер етпейді', () => {
     const a = buildPreset('initial');
@@ -80,7 +79,6 @@ describe('q, β, табалдырық, өшіру', () => {
     expect(r0.coverage.indoor.dl.any).toBe(0);
     expect(r0.capacity.byTech.LTE.available_Mbps).toBe(0);
     expect(r0.capacity.byTech.NR.loadPercent).toBeNull();
-    expect(r0.warnings.map(w => w.code)).toContain('allOff');
     const txt = JSON.stringify(r0.capacity);
     expect(txt.includes('NaN') || txt.includes('Infinity')).toBe(false);
   });

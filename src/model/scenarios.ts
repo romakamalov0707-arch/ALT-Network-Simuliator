@@ -4,7 +4,7 @@ import type { Building, Cell, PresetName, ProfileId, ResolvedCell, Scenario, Sit
 import { dotZ_m, floorList, floorRect } from './geometry';
 import { eirpAtPower_dBm } from './radio';
 
-export const STORAGE_KEY = 'alt-network-simulator:v1';
+export const STORAGE_KEY = 'alt-network-simulator:v2';
 export const PRESETS: PresetName[] = ['initial', 'expanded', 'optimizedCandidate'];
 
 type FloorCounts = Record<string, Record<string, [number, number]>>;
@@ -181,4 +181,21 @@ export function setFloorCount(sc: Scenario, block: number, floor: number, tech: 
 
 export function sitesCatalog(): Site[] {
   return DEFAULTS.sites.map(clone);
+}
+
+/**
+ * Оқу сайтының негізгі сценарийі: үш сыртқы станция (BS-1…BS-3, әрқайсысында LTE + NR)
+ * және ішкі радиомодульдер. Кедергі коэффициенті q = 1, β = 1 (жеңілдетілген интерфейсте өзгертілмейді).
+ */
+export function buildDemo(): Scenario {
+  return { ...buildPreset('optimizedCandidate'), q: 1, beta: 1 };
+}
+
+/** Ішкі радиомодульдерді бірге қосу/өшіру (бөлмелер мен жертөлелердегі әсерін көрсету үшін). */
+export function setIndoor(sc: Scenario, on: boolean): Scenario {
+  return { ...sc, cells: sc.cells.map(c => (c.siteId ? c : { ...c, enabled: on })) };
+}
+
+export function indoorOn(sc: Scenario): boolean {
+  return sc.cells.some(c => !c.siteId && c.enabled);
 }

@@ -8,7 +8,7 @@ describe('жүктеме және өткізу қабілеті', () => {
     expect(d.active).toBe(1200); expect(d.demand).toBe(6000); expect(d.plan).toBeCloseTo(7200, 9);
   });
   it('технологиялар бойынша', () => {
-    const c = computeCapacity(buildPreset('initial'), null, null, null);
+    const c = computeCapacity(buildPreset('initial'));
     expect(c.byTech.LTE.users).toBeCloseTo(240, 9);
     expect(c.byTech.LTE.demand_Mbps).toBeCloseTo(1440, 9);
     expect(c.byTech.NR.demand_Mbps).toBeCloseTo(5760, 9);
@@ -16,18 +16,18 @@ describe('жүктеме және өткізу қабілеті', () => {
     expect(c.byTech.NR.requiredCells).toBe(27);
   });
   it('67 / 81 / 83 сота сыйымдылығы', () => {
-    const cap = (n: 'initial' | 'expanded' | 'optimizedCandidate') => { const c = computeCapacity(buildPreset(n), null, null, null); return [c.byTech.LTE.available_Mbps, c.byTech.NR.available_Mbps]; };
+    const cap = (n: 'initial' | 'expanded' | 'optimizedCandidate') => { const c = computeCapacity(buildPreset(n)); return [c.byTech.LTE.available_Mbps, c.byTech.NR.available_Mbps]; };
     expect(cap('initial')).toEqual([1520, 6675]);
     expect(cap('expanded')).toEqual([2000, 7125]);
     expect(cap('optimizedCandidate')).toEqual([2040, 7425]);
   });
   it('β=0,75 (83 сота): 1530 / 5568,75', () => {
-    const c = computeCapacity({ ...buildPreset('optimizedCandidate'), beta: 0.75 }, null, null, null);
+    const c = computeCapacity({ ...buildPreset('optimizedCandidate'), beta: 0.75 });
     expect(c.byTech.LTE.available_Mbps).toBeCloseTo(1530, 9);
     expect(c.byTech.NR.available_Mbps).toBeCloseTo(5568.75, 9);
   });
   it('бастапқы тапшылықтар: 12 LTE + 2 NR этаж, кеңейтілгенде жоқ', () => {
-    const c = computeCapacity(buildPreset('initial'), null, null, null);
+    const c = computeCapacity(buildPreset('initial'));
     const key = (f: { zoneId: number; floor: number | null }) => `${f.zoneId}-${f.floor}`;
     const lte = c.planningDeficits.filter(d => d.tech === 'LTE').map(key).sort();
     const nr = c.planningDeficits.filter(d => d.tech === 'NR').map(key).sort();
@@ -35,6 +35,6 @@ describe('жүктеме және өткізу қабілеті', () => {
     expect(nr).toEqual(['1-2', '5-0']);
     const b5 = c.floors.find(f => f.tech === 'LTE' && f.zoneId === 5 && f.floor === 0)!;
     expect(b5.demand_Mbps).toBeCloseTo(72.78, 2);
-    expect(computeCapacity(buildPreset('expanded'), null, null, null).planningDeficits).toHaveLength(0);
+    expect(computeCapacity(buildPreset('expanded')).planningDeficits).toHaveLength(0);
   });
 });

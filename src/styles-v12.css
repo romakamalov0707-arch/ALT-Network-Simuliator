@@ -109,6 +109,18 @@
 .cmp td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tbl th, .tbl td { overflow-wrap: anywhere; }
 
+/* Жеңілдетілген нұсқа */
+.tb-toggle { padding: 0 6px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.tb-toggle .toggle { font-size: 13.5px; }
+.xyz { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 8px 0; }
+.xyz > b { margin-top: 6px; }
+.step-h { margin: 10px 0 2px; font-size: 14px; color: var(--accent); }
+.eq-title { font-size: 22px; margin: 8px 0; }
+.facts-more { background: #FFF8EA; border: 1px dashed #E7C98F; border-radius: 9px; padding: 6px 10px; font-size: 13px; }
+.facts-more summary { cursor: pointer; font-weight: 600; }
+.bar-level { margin-top: 6px; }
+.kpi-side .link-btn { white-space: nowrap; }
+
 /* Оң панельдер кесілмеуі үшін */
 .side { min-width: 0; }
 .side > * { min-width: 0; }
@@ -137,6 +149,8 @@
   .kpi-bar { flex-wrap: wrap; padding: 6px 8px; }
   .kpi { flex: 1 1 30%; min-width: 0; }
   .kpi-sub { font-size: 11.5px; }
+  .kpi-val { white-space: normal; font-size: 16px; line-height: 1.2; }
+  .kpi-val small { display: block; }
   .kpi-devs { display: none; }
   .kpi-side { position: static; flex-direction: row; width: 100%; justify-content: space-between; }
   .map-area .scalebar { bottom: 8px; }

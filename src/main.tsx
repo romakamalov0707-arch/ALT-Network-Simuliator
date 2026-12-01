@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles.css';
 import './styles-v12.css';
-import { buildPreset, STORAGE_KEY } from './model/scenarios';
+import { buildDemo, STORAGE_KEY } from './model/scenarios';
 import { parseImport } from './model/validation';
 import type { Scenario } from './model/types';
 
@@ -15,8 +15,8 @@ function loadInitial(): { scenario: Scenario; restored: boolean } {
       if (res.ok && res.scenario) return { scenario: res.scenario, restored: true };
     }
   } catch { /* жад қолжетімсіз — әдепкі сценарий */ }
-  // Жаңа пайдаланушыға демонстрациялық сценарий: оңтайландыру кандидаты (расталған шешім емес)
-  return { scenario: buildPreset('optimizedCandidate'), restored: false };
+  // Бастапқы күй: үш сыртқы станция (4G + 5G) және ішкі радиомодульдер
+  return { scenario: buildDemo(), restored: false };
 }
 
 const { scenario, restored } = loadInitial();

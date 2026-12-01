@@ -1,6 +1,5 @@
 // Жүктеме және өткізу қабілеті (ТЗ 1.4, 7, 8).
-import type { CapacityResults, FloorCapacity, Grid, Scenario, Tech, TechPointResults } from './types';
-import { computeAssignment, isProblemFloor, type TechInput } from './assignment';
+import type { CapacityResults, FloorCapacity, Grid, Scenario, Tech } from './types';
 import { TECHS } from './types';
 import { cellCapacity_Mbps } from './radio';
 import { cellEta } from './scenarios';
@@ -36,7 +35,11 @@ export function cellCapacityFor(sc: Scenario, c: Scenario['cells'][number], beta
 
 const active = (c: Scenario['cells'][number]) => c.enabled && c.power_W > 0;
 
-export function computeCapacity(sc: Scenario, grid: Grid | null, pts: Record<Tech, TechPointResults> | null, inputs: Record<Tech, TechInput> | null): CapacityResults {
+/**
+ * Ориентировочная ёмкость: C_cell = B·η·k_DL·β, қосулы ұяшықтар бойынша қосынды.
+ * Сұраныс: N·a·v. Пайдаланушылардың ұяшықтар арасында нақты бөлінуі ескерілмейді.
+ */
+export function computeCapacity(sc: Scenario, grid: Grid | null = null): CapacityResults {
   const { active: Nact, demand, plan } = demandSummary(sc);
   const shares = zoneShares(sc);
   const L = sc.load;
@@ -112,16 +115,8 @@ export function computeCapacity(sc: Scenario, grid: Grid | null, pts: Record<Tec
     };
   }
 
-  // Нақты бөлу: ең күшті RSRP және жүктемені теңестіру режимдері (assignment.ts)
-  let balanced: CapacityResults['balanced'] = null, maxRsrp: CapacityResults['maxRsrp'] = null;
-  if (grid && inputs) {
-    const ts = { LTE: techShare(sc, 'LTE'), NR: techShare(sc, 'NR') };
-    maxRsrp = computeAssignment(sc, grid, inputs, 'maxRsrp', shares, zoneArea, ts);
-    balanced = computeAssignment(sc, grid, inputs, 'balanced', shares, zoneArea, ts, pts ?? undefined);
-  }
-  const deficits = balanced ? balanced.floors.filter(isProblemFloor) : [];
   void L;
-  return { activeUsers: Nact, demandNoReserve_Mbps: demand, demand_Mbps: plan, byTech, zones, floors, planningDeficits, deficits, balanced, maxRsrp };
+  return { activeUsers: Nact, demandNoReserve_Mbps: demand, demand_Mbps: plan, byTech, zones, floors, planningDeficits };
 }
 
 /** Салыстыру: 3 үш секторлы алаң (9 тәуелсіз сектор әр технологияда). */
